@@ -1,0 +1,25 @@
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import BaseModel
+
+
+class ReservationCreate(BaseModel):
+    slot_id: UUID
+    customer_id: UUID
+    idempotency_key: str | None = None
+
+
+class ReservationRead(BaseModel):
+    id: UUID
+    slot_id: UUID
+    restaurant_id: UUID
+    customer_id: UUID
+    idempotency_key: str | None
+    status: str
+    starts_at: datetime
+    ends_at: datetime
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
