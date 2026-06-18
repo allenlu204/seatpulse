@@ -1,8 +1,11 @@
 from fastapi import FastAPI
 
+from app.api.routers import restaurants, slots
+
 app = FastAPI(title="SeatPulse", version="0.1.0")
 
-# TODO: register routers (restaurants, reservations, waitlist)
+app.include_router(restaurants.router)
+app.include_router(slots.router)
 
 
 @app.get("/health")
