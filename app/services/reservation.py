@@ -7,8 +7,15 @@ from app.schemas.reservation import ReservationCreate
 
 
 def create_reservation(db: Session, data: ReservationCreate) -> Reservation:
-    # 1. Slot must exist.
-    slot = db.get(RestaurantSlot, data.slot_id)
+    # 1. Lock the slot row for the duration of this transaction.
+    #    All reads and the insert below happen while this row lock is held,
+    #    preventing concurrent requests from passing the capacity check simultaneously.
+    slot = (
+        db.query(RestaurantSlot)
+        .filter(RestaurantSlot.id == data.slot_id)
+        .with_for_update()
+        .first()
+    )
     if slot is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -32,9 +39,7 @@ def create_reservation(db: Session, data: ReservationCreate) -> Reservation:
             detail="duplicate_active_reservation",
         )
 
-    # 3. Check available capacity.
-    # TODO: SPS-6 — this non-atomic count is not concurrency-safe.
-    #       Replace with SELECT ... FOR UPDATE anti-oversell transaction logic.
+    # 3. Count confirmed reservations while holding the slot lock.
     confirmed_count = (
         db.query(Reservation)
         .filter(
@@ -49,7 +54,7 @@ def create_reservation(db: Session, data: ReservationCreate) -> Reservation:
             detail="slot_full",
         )
 
-    # 4. Create confirmed reservation.
+    # 4. Create confirmed reservation and commit (releases the row lock).
     reservation = Reservation(
         slot_id=data.slot_id,
         customer_id=data.customer_id,
