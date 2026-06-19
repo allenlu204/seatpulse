@@ -24,11 +24,34 @@ SeatPulse 是一個後端作品集專案，核心目標是展示訂位系統在�
 - DB invariant check
 - JMeter evidence
 
-## 目前進度
+## Current Backend Correctness Features
 
-Day 1 已完成：
+SeatPulse currently implements the core reservation correctness flow:
 
-- 建立 Jira Epic
-- 建立 MVP child issues
-- 完成 reservation data invariants 文件
-- 建立 docs/reservation-correctness.md
+- Restaurant and slot management
+- Reservation create API
+- Slot-level capacity model
+- Transaction-safe anti-oversell logic
+- `SELECT ... FOR UPDATE` on `restaurant_slots`
+- Concurrency correctness test
+- Reservation cancellation
+- Idempotency handling for safe request retry
+
+## Correctness Evidence
+
+Reservation correctness tests are executed inside Docker:
+
+```bash
+docker compose exec api pytest -v
+```
+## Current test result:
+
+8 passed
+
+## Core tested scenarios:
+
+concurrent reservation requests do not oversell
+cancellation releases slot capacity
+cancelled reservations do not count toward capacity
+idempotency replay returns the existing reservation
+idempotency key conflict returns 409
