@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.reservation import Reservation
@@ -9,7 +10,49 @@ from app.models.restaurant import RestaurantSlot
 from app.schemas.reservation import ReservationCreate
 
 
-def create_reservation(db: Session, data: ReservationCreate) -> Reservation:
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _find_by_idempotency_key(
+    db: Session, customer_id: UUID, idempotency_key: str
+) -> Reservation | None:
+    return (
+        db.query(Reservation)
+        .filter(
+            Reservation.customer_id == customer_id,
+            Reservation.idempotency_key == idempotency_key,
+        )
+        .first()
+    )
+
+
+def _assert_slot_match(existing: Reservation, requested_slot_id: UUID) -> None:
+    if existing.slot_id != requested_slot_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="idempotency_key_conflict",
+        )
+
+
+# ---------------------------------------------------------------------------
+# Service functions
+# ---------------------------------------------------------------------------
+
+def create_reservation(db: Session, data: ReservationCreate) -> tuple[Reservation, bool]:
+    """
+    Returns (reservation, is_replay).
+    is_replay=True  → reservation already existed; caller should respond 200 OK.
+    is_replay=False → new reservation created; caller should respond 201 Created.
+    """
+    # 0. Idempotency pre-check (before acquiring the row lock).
+    #    Avoids unnecessary locking on replay requests.
+    if data.idempotency_key is not None:
+        existing = _find_by_idempotency_key(db, data.customer_id, data.idempotency_key)
+        if existing is not None:
+            _assert_slot_match(existing, data.slot_id)
+            return existing, True
+
     # 1. Lock the slot row for the duration of this transaction.
     #    All reads and the insert below happen while this row lock is held,
     #    preventing concurrent requests from passing the capacity check simultaneously.
@@ -65,9 +108,22 @@ def create_reservation(db: Session, data: ReservationCreate) -> Reservation:
         idempotency_key=data.idempotency_key,
     )
     db.add(reservation)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Race condition: a concurrent request with the same idempotency_key
+        # committed between our pre-check (step 0) and this insert.
+        db.rollback()
+        if data.idempotency_key is None:
+            raise  # unexpected constraint — re-raise as-is
+        existing = _find_by_idempotency_key(db, data.customer_id, data.idempotency_key)
+        if existing is None:
+            raise  # different constraint violated — re-raise as-is
+        _assert_slot_match(existing, data.slot_id)
+        return existing, True
+
     db.refresh(reservation)
-    return reservation
+    return reservation, False
 
 
 def cancel_reservation(db: Session, reservation_id: UUID) -> Reservation:
