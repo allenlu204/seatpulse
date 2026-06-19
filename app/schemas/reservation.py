@@ -19,6 +19,7 @@ class ReservationRead(BaseModel):
     status: str
     starts_at: datetime
     ends_at: datetime
+    cancelled_at: datetime | None
     created_at: datetime
     updated_at: datetime
 

@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
@@ -11,3 +13,8 @@ router = APIRouter(prefix="/reservations", tags=["reservations"])
 @router.post("", response_model=ReservationRead, status_code=status.HTTP_201_CREATED)
 def create_reservation(body: ReservationCreate, db: Session = Depends(get_db)):
     return svc.create_reservation(db, body)
+
+
+@router.post("/{reservation_id}/cancel", response_model=ReservationRead)
+def cancel_reservation(reservation_id: UUID, db: Session = Depends(get_db)):
+    return svc.cancel_reservation(db, reservation_id)

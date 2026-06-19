@@ -1,3 +1,6 @@
+from datetime import datetime, timezone
+from uuid import UUID
+
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -62,6 +65,27 @@ def create_reservation(db: Session, data: ReservationCreate) -> Reservation:
         idempotency_key=data.idempotency_key,
     )
     db.add(reservation)
+    db.commit()
+    db.refresh(reservation)
+    return reservation
+
+
+def cancel_reservation(db: Session, reservation_id: UUID) -> Reservation:
+    reservation = db.get(Reservation, reservation_id)
+    if reservation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="reservation_not_found",
+        )
+
+    # Idempotent: already cancelled, return as-is.
+    if reservation.status == "cancelled":
+        return reservation
+
+    now = datetime.now(timezone.utc)
+    reservation.status = "cancelled"
+    reservation.cancelled_at = now
+    reservation.updated_at = now
     db.commit()
     db.refresh(reservation)
     return reservation
