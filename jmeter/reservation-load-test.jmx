@@ -1,0 +1,486 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SeatPulse – Reservation API Load Test
+  SPS-10: JMeter load test evidence
+
+  Requires: Apache JMeter 5.6.3 (vanilla, no plugins)
+  Target:   http://localhost:8001  (docker compose up -d)
+
+  Scenarios
+  ─────────
+  A) Anti-oversell : 100 users × POST /reservations (allow_waitlist=false)
+                     Slot capacity = 1.
+                     Expected: 1 × 201 "confirmed", 99 × 409 "slot_full".
+
+  B) Waitlist      : 100 users × POST /reservations (allow_waitlist=true)
+                     Slot capacity = 1, waitlist cap = 20.
+                     Expected: 1 × 201 "confirmed", ≤20 × 201 "waitlisted",
+                               ≥79 × 409 "waitlist_full".
+
+  How to run (headless)
+  ─────────────────────
+  mkdir -p jmeter/results/html-report
+  jmeter -n -t jmeter/reservation-load-test.jmx \
+         -l jmeter/results/raw.jtl \
+         -e -o jmeter/results/html-report
+
+  After the run, verify the DB invariant (see docs/jmeter-reservation-load-test.md).
+-->
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+
+    <!-- ════════════════════════════════════════════════════════════════════
+         TEST PLAN
+         serialize_threadgroups=true → Scenario A completes before Scenario B.
+         ════════════════════════════════════════════════════════════════════ -->
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan"
+              testname="SeatPulse Reservation Load Test" enabled="true">
+      <stringProp name="TestPlan.comments">SPS-10 – vanilla JMeter 5.6.3, no plugins required</stringProp>
+      <boolProp name="TestPlan.functional_mode">false</boolProp>
+      <boolProp name="TestPlan.tearDown_on_shutdown">true</boolProp>
+      <boolProp name="TestPlan.serialize_threadgroups">true</boolProp>
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments"
+                   guiclass="ArgumentsPanel" testclass="Arguments"
+                   testname="User Defined Variables" enabled="true">
+        <collectionProp name="Arguments.arguments">
+          <elementProp name="BASE_URL" elementType="Argument">
+            <stringProp name="Argument.name">BASE_URL</stringProp>
+            <stringProp name="Argument.value">localhost</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="PORT" elementType="Argument">
+            <stringProp name="Argument.name">PORT</stringProp>
+            <stringProp name="Argument.value">8001</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="CONCURRENT_USERS" elementType="Argument">
+            <stringProp name="Argument.name">CONCURRENT_USERS</stringProp>
+            <stringProp name="Argument.value">100</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+        </collectionProp>
+      </elementProp>
+    </TestPlan>
+    <hashTree>
+
+      <!-- ── HTTP Request Defaults (host / port / timeout for all samplers) ── -->
+      <ConfigTestElement guiclass="HttpDefaultsGui" testclass="ConfigTestElement"
+                         testname="HTTP Request Defaults" enabled="true">
+        <elementProp name="HTTPsampler.Arguments" elementType="Arguments"
+                     guiclass="HTTPArgumentsPanel" testclass="Arguments"
+                     testname="User Defined Variables" enabled="true">
+          <collectionProp name="Arguments.arguments"/>
+        </elementProp>
+        <stringProp name="HTTPSampler.domain">${BASE_URL}</stringProp>
+        <stringProp name="HTTPSampler.port">${PORT}</stringProp>
+        <stringProp name="HTTPSampler.protocol">http</stringProp>
+        <stringProp name="HTTPSampler.contentEncoding">UTF-8</stringProp>
+        <stringProp name="HTTPSampler.connect_timeout">5000</stringProp>
+        <stringProp name="HTTPSampler.response_timeout">15000</stringProp>
+      </ConfigTestElement>
+      <hashTree/>
+
+      <!-- ── Content-Type / Accept headers (shared) ───────────────────────── -->
+      <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager"
+                     testname="HTTP Header Manager" enabled="true">
+        <collectionProp name="HeaderManager.headers">
+          <elementProp name="" elementType="Header">
+            <stringProp name="Header.name">Content-Type</stringProp>
+            <stringProp name="Header.value">application/json</stringProp>
+          </elementProp>
+          <elementProp name="" elementType="Header">
+            <stringProp name="Header.name">Accept</stringProp>
+            <stringProp name="Header.value">application/json</stringProp>
+          </elementProp>
+        </collectionProp>
+      </HeaderManager>
+      <hashTree/>
+
+      <!-- ════════════════════════════════════════════════════════════════════
+           SETUP THREAD GROUP
+           Creates one restaurant and two capacity=1 slots via Groovy HTTP calls.
+           Stores SLOT_A_ID and SLOT_B_ID as JMeter properties.
+
+           Uses groovy.json.JsonSlurper (bundled with JMeter's Groovy engine).
+           No JSON extractor plugin is required.
+           ════════════════════════════════════════════════════════════════════ -->
+      <SetupThreadGroup guiclass="SetupThreadGroupGui" testclass="SetupThreadGroup"
+                        testname="setUp: Create restaurant + Slot A + Slot B" enabled="true">
+        <stringProp name="ThreadGroup.on_sample_error">stoptest</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController"
+                     guiclass="LoopControlPanel" testclass="LoopController"
+                     testname="Loop Controller" enabled="true">
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+          <stringProp name="LoopController.loops">1</stringProp>
+        </elementProp>
+        <stringProp name="ThreadGroup.num_threads">1</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">0</stringProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+      </SetupThreadGroup>
+      <hashTree>
+
+        <!--
+          Single Groovy sampler: POST /restaurants → POST /slots × 2
+          Stores results as JMeter properties (cross-thread-group scope).
+          Uses only java.net.HttpURLConnection + groovy.json.JsonSlurper.
+        -->
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler"
+                       testname="Create restaurant and two slots (Groovy)" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="parameters"></stringProp>
+          <boolProp name="cacheKey">false</boolProp>
+          <stringProp name="script"><![CDATA[
+import groovy.json.JsonSlurper
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+
+def baseUrl  = "http://${vars.get('BASE_URL')}:${vars.get('PORT')}"
+def slurper  = new groovy.json.JsonSlurper()
+
+// ── helper: POST JSON, return parsed response body ──────────────────────────
+def postJson = { String url, String body ->
+    def conn = new URL(url).openConnection() as HttpURLConnection
+    conn.requestMethod = "POST"
+    conn.doOutput     = true
+    conn.setRequestProperty("Content-Type", "application/json")
+    conn.setRequestProperty("Accept",       "application/json")
+    byte[] bodyBytes = body.getBytes("UTF-8")
+    conn.setRequestProperty("Content-Length", String.valueOf(bodyBytes.length))
+    conn.outputStream.write(bodyBytes)
+    conn.outputStream.flush()
+    conn.outputStream.close()
+    int code = conn.responseCode
+    if (code >= 400) {
+        String err = conn.errorStream?.text ?: "(no error body)"
+        throw new RuntimeException("HTTP ${code} from POST ${url}: ${err}")
+    }
+    slurper.parseText(conn.inputStream.text)
+}
+
+// 1. Create restaurant ───────────────────────────────────────────────────────
+def restaurant = postJson("${baseUrl}/restaurants", '{"name":"SeatPulse JMeter Load Test"}')
+String restaurantId = restaurant.id as String
+log.info("[setUp] restaurant_id = ${restaurantId}")
+
+// 2. Compute ISO-8601 timestamps ─────────────────────────────────────────────
+def fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX")
+def now = ZonedDateTime.now()
+
+// 3. Create Slot A (Scenario A – anti-oversell, capacity=1) ──────────────────
+def slotA = postJson(
+    "${baseUrl}/restaurants/${restaurantId}/slots",
+    """{"starts_at":"${now.plusHours(1).format(fmt)}","ends_at":"${now.plusHours(2).format(fmt)}","capacity":1}"""
+)
+String slotAId = slotA.id as String
+props.put("SLOT_A_ID", slotAId)
+log.info("[setUp] SLOT_A_ID = ${slotAId}")
+
+// 4. Create Slot B (Scenario B – waitlist, capacity=1) ───────────────────────
+def slotB = postJson(
+    "${baseUrl}/restaurants/${restaurantId}/slots",
+    """{"starts_at":"${now.plusHours(3).format(fmt)}","ends_at":"${now.plusHours(4).format(fmt)}","capacity":1}"""
+)
+String slotBId = slotB.id as String
+props.put("SLOT_B_ID", slotBId)
+log.info("[setUp] SLOT_B_ID = ${slotBId}")
+
+// 5. Surface IDs in JMeter result for easy inspection ────────────────────────
+SampleResult.setResponseData(
+    "restaurant_id=${restaurantId}\nSLOT_A_ID=${slotAId}\nSLOT_B_ID=${slotBId}",
+    "UTF-8"
+)
+SampleResult.setResponseCode("200")
+SampleResult.setSuccessful(true)
+          ]]></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+
+      </hashTree>
+      <!-- end setUp -->
+
+      <!-- ════════════════════════════════════════════════════════════════════
+           SCENARIO A – Anti-oversell
+           100 concurrent users → POST /reservations (allow_waitlist=false)
+           Slot capacity = 1.
+           Expected: 1 × 201 "confirmed", 99 × 409 "slot_full".
+           ════════════════════════════════════════════════════════════════════ -->
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup"
+                   testname="Scenario A – Anti-oversell (100 users, allow_waitlist=false)" enabled="true">
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController"
+                     guiclass="LoopControlPanel" testclass="LoopController"
+                     testname="Loop Controller" enabled="true">
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+          <stringProp name="LoopController.loops">1</stringProp>
+        </elementProp>
+        <stringProp name="ThreadGroup.num_threads">${CONCURRENT_USERS}</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">1</stringProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+      </ThreadGroup>
+      <hashTree>
+
+        <!--
+          Synchronizing Timer (built-in since JMeter 2.x, no plugin needed).
+          groupSize=0 → wait for ALL threads in this group before releasing.
+          All 100 users fire their reservation request simultaneously.
+        -->
+        <SyncTimer guiclass="SyncTimerGui" testclass="SyncTimer"
+                   testname="Barrier – release all 100 users simultaneously" enabled="true">
+          <stringProp name="groupSize">0</stringProp>
+          <stringProp name="timeoutInMs">10000</stringProp>
+        </SyncTimer>
+        <hashTree/>
+
+        <!-- Generate a unique customer_id UUID per thread (built-in Groovy) -->
+        <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor"
+                            testname="Generate unique customer_id" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="parameters"></stringProp>
+          <boolProp name="cacheKey">true</boolProp>
+          <stringProp name="script">vars.put("customer_id", UUID.randomUUID().toString())</stringProp>
+        </JSR223PreProcessor>
+        <hashTree/>
+
+        <!-- Reservation request -->
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy"
+                          testname="POST /reservations  [Scenario A]" enabled="true">
+          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                <stringProp name="Argument.value">{"slot_id":"${__property(SLOT_A_ID)}","customer_id":"${customer_id}","allow_waitlist":false}</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+          <stringProp name="HTTPSampler.path">/reservations</stringProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <!--
+            Response Assertion (built-in).
+            Regex "201|409" matches either code.
+            5xx or connection errors cause assertion failure → visible in results.
+          -->
+          <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion"
+                             testname="Assert response code is 201 or 409" enabled="true">
+            <collectionProp name="Asserion.test_strings">
+              <stringProp name="0">201|409</stringProp>
+            </collectionProp>
+            <stringProp name="Assertion.test_field">Assertion.response_code</stringProp>
+            <boolProp name="Assertion.assume_success">false</boolProp>
+            <intProp name="Assertion.test_type">1</intProp>
+          </ResponseAssertion>
+          <hashTree/>
+        </hashTree>
+
+        <!-- Summary Report → CSV (headless-friendly) -->
+        <ResultCollector guiclass="SummaryReport" testclass="ResultCollector"
+                         testname="Summary Report – Scenario A" enabled="true">
+          <boolProp name="ResultCollector.error_logging">false</boolProp>
+          <objProp>
+            <name>saveConfig</name>
+            <value class="SampleSaveConfiguration">
+              <time>true</time>
+              <latency>true</latency>
+              <timestamp>true</timestamp>
+              <success>true</success>
+              <label>true</label>
+              <code>true</code>
+              <message>true</message>
+              <threadName>true</threadName>
+              <dataType>true</dataType>
+              <encoding>false</encoding>
+              <assertions>true</assertions>
+              <subresults>true</subresults>
+              <responseData>false</responseData>
+              <samplerData>false</samplerData>
+              <xml>false</xml>
+              <fieldNames>true</fieldNames>
+              <responseHeaders>false</responseHeaders>
+              <requestHeaders>false</requestHeaders>
+              <responseDataOnError>true</responseDataOnError>
+              <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+              <assertionsResultsToSave>0</assertionsResultsToSave>
+              <bytes>true</bytes>
+              <sentBytes>true</sentBytes>
+              <url>true</url>
+              <threadCounts>true</threadCounts>
+              <idleTime>true</idleTime>
+              <connectTime>true</connectTime>
+            </value>
+          </objProp>
+          <stringProp name="filename">jmeter/results/scenario_a.csv</stringProp>
+        </ResultCollector>
+        <hashTree/>
+
+        <!-- View Results Tree: DISABLED in headless; enable in GUI for debugging -->
+        <ResultCollector guiclass="ViewResultsFullVisualizer" testclass="ResultCollector"
+                         testname="View Results Tree – Scenario A (GUI debug only)" enabled="false">
+          <boolProp name="ResultCollector.error_logging">true</boolProp>
+          <objProp>
+            <name>saveConfig</name>
+            <value class="SampleSaveConfiguration">
+              <time>true</time>
+              <latency>true</latency>
+              <timestamp>true</timestamp>
+              <success>true</success>
+              <label>true</label>
+              <code>true</code>
+              <message>true</message>
+              <responseData>true</responseData>
+              <encoding>false</encoding>
+              <assertions>true</assertions>
+              <subresults>true</subresults>
+              <fieldNames>true</fieldNames>
+            </value>
+          </objProp>
+          <stringProp name="filename"></stringProp>
+        </ResultCollector>
+        <hashTree/>
+
+      </hashTree>
+      <!-- end Scenario A -->
+
+      <!-- ════════════════════════════════════════════════════════════════════
+           SCENARIO B – Waitlist
+           100 concurrent users → POST /reservations (allow_waitlist=true)
+           Slot capacity = 1, waitlist cap = 20 (DEFAULT_WAITLIST_CAPACITY).
+           Expected:
+             1   × 201  status="confirmed"
+             ≤20 × 201  status="waitlisted"
+             ≥79 × 409  detail="waitlist_full"
+           ════════════════════════════════════════════════════════════════════ -->
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup"
+                   testname="Scenario B – Waitlist (100 users, allow_waitlist=true)" enabled="true">
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController"
+                     guiclass="LoopControlPanel" testclass="LoopController"
+                     testname="Loop Controller" enabled="true">
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+          <stringProp name="LoopController.loops">1</stringProp>
+        </elementProp>
+        <stringProp name="ThreadGroup.num_threads">${CONCURRENT_USERS}</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">1</stringProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+      </ThreadGroup>
+      <hashTree>
+
+        <SyncTimer guiclass="SyncTimerGui" testclass="SyncTimer"
+                   testname="Barrier – release all 100 users simultaneously" enabled="true">
+          <stringProp name="groupSize">0</stringProp>
+          <stringProp name="timeoutInMs">10000</stringProp>
+        </SyncTimer>
+        <hashTree/>
+
+        <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor"
+                            testname="Generate unique customer_id" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="parameters"></stringProp>
+          <boolProp name="cacheKey">true</boolProp>
+          <stringProp name="script">vars.put("customer_id", UUID.randomUUID().toString())</stringProp>
+        </JSR223PreProcessor>
+        <hashTree/>
+
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy"
+                          testname="POST /reservations  [Scenario B]" enabled="true">
+          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                <stringProp name="Argument.value">{"slot_id":"${__property(SLOT_B_ID)}","customer_id":"${customer_id}","allow_waitlist":true}</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+          <stringProp name="HTTPSampler.path">/reservations</stringProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <!-- 201 = confirmed or waitlisted; 409 = waitlist_full -->
+          <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion"
+                             testname="Assert response code is 201 or 409" enabled="true">
+            <collectionProp name="Asserion.test_strings">
+              <stringProp name="0">201|409</stringProp>
+            </collectionProp>
+            <stringProp name="Assertion.test_field">Assertion.response_code</stringProp>
+            <boolProp name="Assertion.assume_success">false</boolProp>
+            <intProp name="Assertion.test_type">1</intProp>
+          </ResponseAssertion>
+          <hashTree/>
+        </hashTree>
+
+        <ResultCollector guiclass="SummaryReport" testclass="ResultCollector"
+                         testname="Summary Report – Scenario B" enabled="true">
+          <boolProp name="ResultCollector.error_logging">false</boolProp>
+          <objProp>
+            <name>saveConfig</name>
+            <value class="SampleSaveConfiguration">
+              <time>true</time>
+              <latency>true</latency>
+              <timestamp>true</timestamp>
+              <success>true</success>
+              <label>true</label>
+              <code>true</code>
+              <message>true</message>
+              <threadName>true</threadName>
+              <dataType>true</dataType>
+              <encoding>false</encoding>
+              <assertions>true</assertions>
+              <subresults>true</subresults>
+              <responseData>false</responseData>
+              <samplerData>false</samplerData>
+              <xml>false</xml>
+              <fieldNames>true</fieldNames>
+              <responseHeaders>false</responseHeaders>
+              <requestHeaders>false</requestHeaders>
+              <responseDataOnError>true</responseDataOnError>
+              <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+              <assertionsResultsToSave>0</assertionsResultsToSave>
+              <bytes>true</bytes>
+              <sentBytes>true</sentBytes>
+              <url>true</url>
+              <threadCounts>true</threadCounts>
+              <idleTime>true</idleTime>
+              <connectTime>true</connectTime>
+            </value>
+          </objProp>
+          <stringProp name="filename">jmeter/results/scenario_b.csv</stringProp>
+        </ResultCollector>
+        <hashTree/>
+
+        <ResultCollector guiclass="ViewResultsFullVisualizer" testclass="ResultCollector"
+                         testname="View Results Tree – Scenario B (GUI debug only)" enabled="false">
+          <boolProp name="ResultCollector.error_logging">true</boolProp>
+          <objProp>
+            <name>saveConfig</name>
+            <value class="SampleSaveConfiguration">
+              <time>true</time>
+              <latency>true</latency>
+              <timestamp>true</timestamp>
+              <success>true</success>
+              <label>true</label>
+              <code>true</code>
+              <message>true</message>
+              <responseData>true</responseData>
+              <encoding>false</encoding>
+              <assertions>true</assertions>
+              <subresults>true</subresults>
+              <fieldNames>true</fieldNames>
+            </value>
+          </objProp>
+          <stringProp name="filename"></stringProp>
+        </ResultCollector>
+        <hashTree/>
+
+      </hashTree>
+      <!-- end Scenario B -->
+
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>
