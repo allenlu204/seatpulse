@@ -8,6 +8,7 @@ class ReservationCreate(BaseModel):
     slot_id: UUID
     customer_id: UUID
     idempotency_key: str | None = None
+    allow_waitlist: bool = False
 
 
 class ReservationRead(BaseModel):

@@ -9,6 +9,8 @@ from app.models.reservation import Reservation
 from app.models.restaurant import RestaurantSlot
 from app.schemas.reservation import ReservationCreate
 
+DEFAULT_WAITLIST_CAPACITY = 20
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -94,17 +96,36 @@ def create_reservation(db: Session, data: ReservationCreate) -> tuple[Reservatio
         )
         .count()
     )
-    if confirmed_count >= slot.capacity:
+
+    if confirmed_count < slot.capacity:
+        new_status = "confirmed"
+    elif data.allow_waitlist:
+        # Slot is full; check waitlist capacity before adding to the queue.
+        waitlist_count = (
+            db.query(Reservation)
+            .filter(
+                Reservation.slot_id == data.slot_id,
+                Reservation.status == "waitlisted",
+            )
+            .count()
+        )
+        if waitlist_count >= DEFAULT_WAITLIST_CAPACITY:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="waitlist_full",
+            )
+        new_status = "waitlisted"
+    else:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="slot_full",
         )
 
-    # 4. Create confirmed reservation and commit (releases the row lock).
+    # 4. Create reservation and commit (releases the row lock).
     reservation = Reservation(
         slot_id=data.slot_id,
         customer_id=data.customer_id,
-        status="confirmed",
+        status=new_status,
         idempotency_key=data.idempotency_key,
     )
     db.add(reservation)
@@ -134,14 +155,46 @@ def cancel_reservation(db: Session, reservation_id: UUID) -> Reservation:
             detail="reservation_not_found",
         )
 
-    # Idempotent: already cancelled, return as-is.
+    # Fast path: already cancelled — no lock or promotion needed.
     if reservation.status == "cancelled":
         return reservation
+
+    slot_id = reservation.slot_id
+
+    # Acquire the same slot-level lock used by create_reservation.
+    # This serializes cancel against concurrent creates and other cancels.
+    db.query(RestaurantSlot).filter(RestaurantSlot.id == slot_id).with_for_update().first()
+
+    # Re-read the reservation after acquiring the lock; a concurrent cancel
+    # may have already committed between our initial read and the lock.
+    db.refresh(reservation)
+
+    if reservation.status == "cancelled":
+        return reservation
+
+    was_confirmed = reservation.status == "confirmed"
 
     now = datetime.now(timezone.utc)
     reservation.status = "cancelled"
     reservation.cancelled_at = now
     reservation.updated_at = now
+
+    # Promote the oldest waitlisted reservation when a confirmed one is cancelled.
+    if was_confirmed:
+        candidate = (
+            db.query(Reservation)
+            .filter(
+                Reservation.slot_id == slot_id,
+                Reservation.status == "waitlisted",
+            )
+            .order_by(Reservation.created_at.asc(), Reservation.id.asc())
+            .first()
+        )
+        # Re-verify status after acquiring slot lock (design-doc race guard).
+        if candidate is not None and candidate.status == "waitlisted":
+            candidate.status = "confirmed"
+            candidate.updated_at = now
+
     db.commit()
     db.refresh(reservation)
     return reservation
