@@ -1,9 +1,9 @@
 import { Card, SectionHeader } from '../ui'
 
 const TONE_BG = {
-  sage: 'var(--confirmation-sage)',
-  wood: 'var(--waitlist-cream)',
-  sky:  'var(--future-sky-blue)',
+  sage: 'var(--venue-sage-gradient)',
+  wood: 'var(--venue-wood-gradient)',
+  sky:  'var(--venue-sky-gradient)',
 }
 
 export default function RestaurantSelector({ restaurants, selectedId, onSelect }) {
@@ -54,20 +54,31 @@ export default function RestaurantSelector({ restaurants, selectedId, onSelect }
                     style={{
                       height: '120px',
                       background: TONE_BG[r.tone] ?? 'var(--color-bg-muted)',
+                      position: 'relative',
+                      overflow: 'hidden',
                       display: 'flex',
                       alignItems: 'flex-end',
                       padding: 'var(--space-3) var(--space-4)',
                     }}
                   >
+                    <div
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        background: 'linear-gradient(to bottom, transparent 40%, rgba(0,0,0,0.16) 100%)',
+                        pointerEvents: 'none',
+                      }}
+                    />
                     <span
                       style={{
+                        position: 'relative',
                         fontFamily: 'var(--font-ui)',
                         fontSize: 'var(--text-xs)',
                         fontWeight: 600,
                         textTransform: 'uppercase',
                         letterSpacing: '0.06em',
                         color: 'var(--color-secondary)',
-                        background: 'rgba(255,255,255,0.78)',
+                        background: 'rgba(255,255,255,0.82)',
                         borderRadius: 'var(--radius-sm)',
                         padding: '2px 8px',
                       }}

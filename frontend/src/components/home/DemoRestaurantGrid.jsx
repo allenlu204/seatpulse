@@ -4,9 +4,9 @@ import { mockRestaurants } from '../../data/mockRestaurants'
 import SectionHeader from '../ui/SectionHeader'
 
 const TONE_BG = {
-  sage: 'var(--confirmation-sage)',
-  wood: 'var(--waitlist-cream)',
-  sky:  'var(--future-sky-blue)',
+  sage: 'var(--venue-sage-gradient)',
+  wood: 'var(--venue-wood-gradient)',
+  sky:  'var(--venue-sky-gradient)',
 }
 
 export default function DemoRestaurantGrid() {
@@ -41,28 +41,54 @@ export default function DemoRestaurantGrid() {
                 <div
                   aria-hidden="true"
                   style={{
-                    height: '160px',
+                    height: '176px',
                     background: TONE_BG[r.tone] ?? 'var(--color-bg-muted)',
+                    position: 'relative',
+                    overflow: 'hidden',
                     display: 'flex',
                     alignItems: 'flex-end',
                     padding: 'var(--space-3) var(--space-4)',
                   }}
                 >
-                  <span
+                  {/* Subtle bottom shadow for legibility */}
+                  <div
                     style={{
-                      fontFamily: 'var(--font-ui)',
-                      fontSize: 'var(--text-xs)',
-                      fontWeight: 600,
-                      letterSpacing: '0.06em',
-                      textTransform: 'uppercase',
-                      color: 'var(--color-secondary)',
-                      background: 'rgba(255,255,255,0.75)',
-                      borderRadius: 'var(--radius-sm)',
-                      padding: '2px 8px',
+                      position: 'absolute',
+                      inset: 0,
+                      background: 'linear-gradient(to bottom, transparent 45%, rgba(0,0,0,0.18) 100%)',
+                      pointerEvents: 'none',
                     }}
-                  >
-                    {r.concept}
-                  </span>
+                  />
+                  <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <span
+                      style={{
+                        fontFamily: 'var(--font-ui)',
+                        fontSize: 'var(--text-xs)',
+                        fontWeight: 600,
+                        letterSpacing: '0.06em',
+                        textTransform: 'uppercase',
+                        color: 'var(--color-secondary)',
+                        background: 'rgba(255,255,255,0.82)',
+                        borderRadius: 'var(--radius-sm)',
+                        padding: '2px 8px',
+                        alignSelf: 'flex-start',
+                      }}
+                    >
+                      {r.concept}
+                    </span>
+                    {r.ambiance && (
+                      <span
+                        style={{
+                          fontFamily: 'var(--font-ui)',
+                          fontSize: '11px',
+                          color: 'rgba(255,255,255,0.92)',
+                          letterSpacing: '0.02em',
+                        }}
+                      >
+                        {r.ambiance}
+                      </span>
+                    )}
+                  </div>
                 </div>
               }
             >

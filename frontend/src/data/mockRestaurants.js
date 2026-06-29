@@ -10,6 +10,9 @@ export const mockRestaurants = [
     confirmedCount: 14,
     href: '/reservation',
     tone: 'sage',
+    visualMood: 'sage',
+    ambiance: 'Contemporary · Garden views',
+    imageAlt: '',
   },
   {
     id: 'courtyard-table',
@@ -22,6 +25,9 @@ export const mockRestaurants = [
     confirmedCount: 16,
     href: '/reservation',
     tone: 'wood',
+    visualMood: 'wood',
+    ambiance: 'Terrace dining · Seasonal menu',
+    imageAlt: '',
   },
   {
     id: 'terrace-room',
@@ -34,5 +40,8 @@ export const mockRestaurants = [
     confirmedCount: 9,
     href: '/reservation',
     tone: 'sky',
+    visualMood: 'sky',
+    ambiance: 'Open air · Natural light',
+    imageAlt: '',
   },
 ]
