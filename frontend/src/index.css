@@ -1,0 +1,278 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   SeatPulse Design Tokens
+   Source: docs/frontend-design-spec.md
+   ============================================================ */
+
+:root {
+  /* --- Background --- */
+  --color-bg:               #FAFAF8;
+  --color-bg-muted:         #F0EBE3;
+  --color-surface:          #FFFFFF;
+
+  /* --- Text --- */
+  --color-text-primary:     #1A1A1A;
+  --color-text-secondary:   #6B6B6B;
+  --color-text-inverse:     #FFFFFF;
+
+  /* --- Border --- */
+  --color-border:           #E5E0D8;
+  --color-border-strong:    #C8C0B4;
+
+  /* --- Brand --- */
+  --color-primary:          #E07B39;
+  --color-primary-fg:       #FFFFFF;
+  --color-secondary:        #1E2330;
+  --color-secondary-fg:     #FFFFFF;
+  --color-accent:           #E07B39;
+
+  /* --- Semantic --- */
+  --color-success:          #2E7D52;
+  --color-success-bg:       #EAF4EF;
+  --color-warning:          #B07D2A;
+  --color-warning-bg:       #FBF3E3;
+  --color-danger:           #C0392B;
+  --color-danger-fg:        #FFFFFF;
+  --color-danger-bg:        #FDECEA;
+  --color-neutral:          #6B6B6B;
+  --color-neutral-bg:       #F5F5F5;
+
+  /* --- Status badge tokens --- */
+  --badge-confirmed-bg:         #EAF4EF;
+  --badge-confirmed-text:       #2E7D52;
+  --badge-confirmed-border:     #A8D5B8;
+
+  --badge-waitlisted-bg:        #FBF3E3;
+  --badge-waitlisted-text:      #B07D2A;
+  --badge-waitlisted-border:    #E8CFA0;
+
+  --badge-cancelled-bg:         #F5F5F5;
+  --badge-cancelled-text:       #6B6B6B;
+  --badge-cancelled-border:     #D4D4D4;
+
+  --badge-slot-full-bg:         #FDECEA;
+  --badge-slot-full-text:       #C0392B;
+  --badge-slot-full-border:     #F0C0BB;
+
+  --badge-waitlist-full-bg:     #FDECEA;
+  --badge-waitlist-full-text:   #C0392B;
+  --badge-waitlist-full-border: #F0C0BB;
+
+  /* --- Page theme: Reservation dark hero --- */
+  --reservation-hero-bg:            #1E2330;
+  --reservation-hero-text:          #FFFFFF;
+  --reservation-hero-text-secondary:#A8AEBF;
+  --reservation-hero-border:        #2E3548;
+  --reservation-hero-input-bg:      #2A3245;
+
+  /* --- Page theme: Waitlist warm wood --- */
+  --waitlist-wood-tint:             rgba(196, 149, 106, 0.15);
+  --waitlist-sunlight-gold:         #D4A96A;
+  --waitlist-terracotta-accent:     #C4714A;
+  --waitlist-cream:                 #F2ECE0;
+
+  /* --- Page theme: Confirmation bright ivory --- */
+  --confirmation-bg:                #F5F0E8;
+  --confirmation-sage:              #8BAF7A;
+  --confirmation-sage-tint:         rgba(139, 175, 122, 0.15);
+
+  /* --- Page theme: Future Vision sunlight --- */
+  --future-section-bg:              #FFF3E8;
+  --future-sunlight-gold:           #D4A96A;
+  --future-sky-blue:                #87BFDB;
+  --future-card-border:             #F0C8A0;
+
+  /* --- Spacing --- */
+  --space-1:   4px;
+  --space-2:   8px;
+  --space-3:  12px;
+  --space-4:  16px;
+  --space-5:  20px;
+  --space-6:  24px;
+  --space-8:  32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-24: 96px;
+  --space-32: 128px;
+
+  /* --- Radius --- */
+  --radius-sm:   6px;
+  --radius-md:   8px;
+  --radius-lg:  12px;
+  --radius-xl:  16px;
+  --radius-pill: 9999px;
+
+  /* --- Shadow --- */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.04);
+
+  /* --- Typography font stacks --- */
+  --font-display: 'Playfair Display', Georgia, serif;
+  --font-ui:      'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono:    'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+
+  /* --- Type scale --- */
+  --text-xs:   12px;
+  --text-sm:   14px;
+  --text-base: 16px;
+  --text-lg:   20px;
+  --text-xl:   24px;
+  --text-2xl:  32px;
+  --text-3xl:  48px;
+  --text-4xl:  64px;
+
+  /* --- Layout --- */
+  --max-width:        1280px;
+  --navbar-height:      64px;
+  --card-padding:       24px;
+  --card-radius:        12px;
+  --form-max-width:    640px;
+  --input-height:       44px;
+  --button-height:      44px;
+  --page-padding-sm:    24px;
+  --page-padding-md:    48px;
+  --page-padding-lg:    80px;
+  --section-gap-sm:     64px;
+  --section-gap-md:     96px;
+  --section-gap-lg:    128px;
+}
+
+/* ============================================================
+   Base global styles
+   ============================================================ */
+
+html {
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: inherit;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  background-color: var(--color-bg);
+  color: var(--color-text-primary);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  line-height: 1.6;
+}
+
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* --- Button reset --- */
+button {
+  cursor: pointer;
+  font-family: var(--font-ui);
+  border: none;
+  background: none;
+  padding: 0;
+}
+
+/* --- Image reset --- */
+img,
+picture,
+video,
+canvas,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+/* --- Link reset --- */
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* --- Input/textarea reset --- */
+input,
+textarea,
+select {
+  font-family: var(--font-ui);
+}
+
+/* ============================================================
+   Shell / layout utilities
+   ============================================================ */
+
+/* Max-width container with responsive horizontal padding */
+.sp-container {
+  width: 100%;
+  max-width: var(--max-width);
+  margin-inline: auto;
+  padding-inline: var(--page-padding-sm);
+}
+
+@media (min-width: 640px) {
+  .sp-container {
+    padding-inline: var(--page-padding-md);
+  }
+}
+
+@media (min-width: 1024px) {
+  .sp-container {
+    padding-inline: var(--page-padding-lg);
+  }
+}
+
+/* ============================================================
+   Component interactive states
+   (pseudo-class rules that cannot be expressed as inline styles)
+   ============================================================ */
+
+/* Button */
+.sp-btn { transition: filter 0.15s ease, background 0.15s ease, opacity 0.15s ease; }
+.sp-btn:disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+.sp-btn--primary:hover:not(:disabled) { filter: brightness(0.91); }
+.sp-btn--ghost:hover:not(:disabled)   { background: var(--color-bg-muted) !important; }
+.sp-btn--danger:hover:not(:disabled)  { filter: brightness(0.91); }
+
+/* Input / Select */
+.sp-input,
+.sp-select {
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.sp-input:focus,
+.sp-select:focus {
+  border-color: var(--color-primary) !important;
+  box-shadow: 0 0 0 3px rgba(224, 123, 57, 0.2);
+}
+.sp-input--error,
+.sp-select--error {
+  border-color: var(--color-danger) !important;
+}
+
+/* ============================================================
+   Responsive: Header nav visibility
+   Replace Tailwind hidden/md:flex/md:hidden with explicit CSS.
+   !important overrides any inline display values.
+   ============================================================ */
+
+/* Desktop defaults */
+.sp-desktop-nav       { display: flex         !important; }
+.sp-mobile-nav-toggle { display: none         !important; }
+.sp-mobile-nav        { display: none         !important; }
+
+/* Mobile overrides (max-width so mobile-first grids stay 1fr) */
+@media (max-width: 767px) {
+  .sp-desktop-nav       { display: none        !important; }
+  .sp-mobile-nav-toggle { display: inline-flex !important; }
+  .sp-mobile-nav        { display: flex        !important; }
+}

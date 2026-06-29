@@ -2,7 +2,7 @@
 
 ## Goal
 
-Support waitlisted reservations when a slot is full, without breaking the existing reservation correctness flow.
+Support waitlisted reservations and basic waitlist promotion when a confirmed reservation is cancelled, without breaking the existing reservation correctness flow.
 
 ---
 
@@ -15,7 +15,7 @@ Support waitlisted reservations when a slot is full, without breaking the existi
 | capacity available | `confirmed` |
 | capacity full + `allow_waitlist: false` | 409 `slot_full` |
 | capacity full + `allow_waitlist: true` | `waitlisted` |
-| waitlist count ≥ capacity + `allow_waitlist: true` | 409 `waitlist_full` |
+| waitlist count ≥ DEFAULT_WAITLIST_CAPACITY + `allow_waitlist: true` | 409 `waitlist_full` |
 
 Request body (waitlist-enabled):
 
@@ -27,6 +27,61 @@ Request body (waitlist-enabled):
   "allow_waitlist": true
 }
 ```
+
+---
+
+## Status Semantics
+
+| Status | Counts toward slot capacity | Active |
+|---|---|---|
+| `confirmed` | Yes | Yes |
+| `waitlisted` | No | Yes |
+| `cancelled` | No | No |
+
+- **Active** statuses are `confirmed` and `waitlisted`
+- Only `confirmed` reservations consume slot capacity; `waitlisted` reservations do not affect the confirmed count
+- `cancelled` reservations are inert and excluded from all capacity and waitlist calculations
+
+---
+
+## Duplicate Active Reservation
+
+- A customer may not hold more than one active reservation for the same slot
+- Active statuses: `confirmed` and `waitlisted`
+- If `customer_id` + `slot_id` already has an active reservation, `POST /reservations` returns **409 `duplicate_reservation`**
+
+---
+
+## Idempotency Behavior
+
+- Idempotency replay applies to both `confirmed` and `waitlisted` reservations
+- Same `customer_id` + `idempotency_key` + `slot_id` → return the existing reservation (200/201, no new row created)
+- Same `customer_id` + `idempotency_key` + **different** `slot_id` → **409 `idempotency_key_conflict`**
+
+---
+
+## DB Invariants
+
+The following invariants must hold at all times:
+
+```sql
+-- confirmed count must never exceed slot capacity
+SELECT COUNT(*)
+FROM reservations
+WHERE slot_id = :slot_id
+  AND status = 'confirmed';
+-- result must be <= restaurant_slots.capacity
+
+-- waitlisted reservations must not affect confirmed_count
+SELECT confirmed_count
+FROM restaurant_slots
+WHERE id = :slot_id;
+-- confirmed_count reflects only confirmed reservations
+```
+
+- `confirmed_count` on `restaurant_slots` tracks only `confirmed` reservations
+- Promoting a `waitlisted` reservation increments `confirmed_count`; cancelling a `confirmed` reservation decrements it
+- `waitlisted` create and cancel do not touch `confirmed_count`
 
 ---
 

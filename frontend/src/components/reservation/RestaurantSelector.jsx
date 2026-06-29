@@ -1,0 +1,133 @@
+import { Card, SectionHeader } from '../ui'
+
+const TONE_BG = {
+  sage: 'var(--confirmation-sage)',
+  wood: 'var(--waitlist-cream)',
+  sky:  'var(--future-sky-blue)',
+}
+
+export default function RestaurantSelector({ restaurants, selectedId, onSelect }) {
+  return (
+    <div>
+      <SectionHeader
+        eyebrow="Step 1 of 3"
+        title="Choose a demo restaurant"
+        description="Each venue represents a different slot capacity scenario. Select one to see its mock slots."
+        style={{ marginBottom: 'var(--space-10)' }}
+      />
+
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))',
+          gap: 'var(--space-6)',
+        }}
+      >
+        {restaurants.map((r) => {
+          const isSelected = r.id === selectedId
+          return (
+            <div
+              key={r.id}
+              role="button"
+              tabIndex={0}
+              aria-pressed={isSelected}
+              onClick={() => onSelect(r.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  onSelect(r.id)
+                }
+              }}
+              style={{ cursor: 'pointer', borderRadius: 'var(--card-radius)' }}
+            >
+              <Card
+                style={{
+                  height: '100%',
+                  border: isSelected
+                    ? '2px solid var(--color-primary)'
+                    : '1px solid var(--color-border)',
+                  transition: 'border-color 0.15s',
+                }}
+                media={
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      height: '120px',
+                      background: TONE_BG[r.tone] ?? 'var(--color-bg-muted)',
+                      display: 'flex',
+                      alignItems: 'flex-end',
+                      padding: 'var(--space-3) var(--space-4)',
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontFamily: 'var(--font-ui)',
+                        fontSize: 'var(--text-xs)',
+                        fontWeight: 600,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.06em',
+                        color: 'var(--color-secondary)',
+                        background: 'rgba(255,255,255,0.78)',
+                        borderRadius: 'var(--radius-sm)',
+                        padding: '2px 8px',
+                      }}
+                    >
+                      {r.concept}
+                    </span>
+                  </div>
+                }
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 'var(--space-3)',
+                    }}
+                  >
+                    <h3
+                      style={{
+                        fontFamily: 'var(--font-display)',
+                        fontSize: 'var(--text-lg)',
+                        fontWeight: 700,
+                        color: 'var(--color-text-primary)',
+                        margin: 0,
+                      }}
+                    >
+                      {r.name}
+                    </h3>
+                    {isSelected && (
+                      <span
+                        style={{
+                          fontFamily: 'var(--font-ui)',
+                          fontSize: 'var(--text-xs)',
+                          fontWeight: 600,
+                          color: 'var(--color-primary)',
+                          flexShrink: 0,
+                        }}
+                      >
+                        Selected ✓
+                      </span>
+                    )}
+                  </div>
+                  <p
+                    style={{
+                      fontFamily: 'var(--font-ui)',
+                      fontSize: 'var(--text-sm)',
+                      color: 'var(--color-text-secondary)',
+                      lineHeight: 1.55,
+                      margin: 0,
+                    }}
+                  >
+                    {r.description}
+                  </p>
+                </div>
+              </Card>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}

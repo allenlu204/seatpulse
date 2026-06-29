@@ -149,3 +149,12 @@ HAVING COUNT(r.id) > rs.capacity;
 
 **Expected result: 0 rows.**
 Any row returned means the anti-oversell invariant was violated.
+
+---
+
+## Demo Script
+
+Step-by-step walkthrough of all 8 correctness scenarios with curl commands,
+expected responses, and interview talking points:
+
+[docs/demo-script.md](docs/demo-script.md)
