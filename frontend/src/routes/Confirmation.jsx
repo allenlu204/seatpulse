@@ -7,6 +7,7 @@ import ReservationSummary from '../components/confirmation/ReservationSummary'
 import CustomerInfoPanel from '../components/confirmation/CustomerInfoPanel'
 import FinalConfirmPanel from '../components/confirmation/FinalConfirmPanel'
 import ConfirmationResult from '../components/confirmation/ConfirmationResult'
+import CancellationScenariosCard from '../components/confirmation/CancellationScenariosCard'
 
 export default function Confirmation() {
   const [scenario,   setScenario]   = useState('confirmed')
@@ -81,6 +82,8 @@ export default function Confirmation() {
           onReset={handleReset}
         />
       )}
+
+      <CancellationScenariosCard />
     </>
   )
 }

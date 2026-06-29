@@ -12,6 +12,7 @@ import WaitlistForm from '../components/waitlist/WaitlistForm'
 import WaitlistQueue from '../components/waitlist/WaitlistQueue'
 import PromotionExplanation from '../components/waitlist/PromotionExplanation'
 import WaitlistRulesCard from '../components/waitlist/WaitlistRulesCard'
+import WaitlistCancellationCard from '../components/waitlist/WaitlistCancellationCard'
 
 const demoRestaurant = mockRestaurants.find((r) => r.id === DEMO_RESTAURANT_ID)
 const demoSlot       = mockSlots.find((s) => s.id === DEMO_SLOT_ID)
@@ -55,6 +56,8 @@ export default function Waitlist() {
       />
 
       <PromotionExplanation />
+
+      <WaitlistCancellationCard />
 
       <WaitlistRulesCard />
     </>

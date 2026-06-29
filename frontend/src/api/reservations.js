@@ -153,6 +153,181 @@ export async function createReservation(input) {
 }
 
 /**
+ * Cancels a reservation.
+ *
+ * In mock mode: simulates the cancel outcome based on `currentStatus` and `hasWaitlistEntries`.
+ * In live mode: calls POST /reservations/{reservationId}/cancel (no request body).
+ *
+ * Semantic rules enforced here:
+ *   - Cancelling confirmed may promote the oldest waitlisted entry (FIFO, backend-atomically).
+ *   - Cancelling waitlisted does NOT trigger promotion — waitlisted entries never held confirmed capacity.
+ *   - Backend cancel endpoint returns only the cancelled reservation, NOT the promoted entry.
+ *   - Live mode sets promotion.occurred = 'unknown' for confirmed cancel (conservative).
+ *
+ * @param {{
+ *   reservationId: string,
+ *   currentStatus?: 'confirmed' | 'waitlisted' | 'cancelled',
+ *   hasWaitlistEntries?: boolean,
+ * }} input
+ * @returns {Promise<{
+ *   outcome: 'cancelled' | 'already_cancelled' | 'reservation_not_found' | 'error',
+ *   reservation: object | null,
+ *   promotion: { occurred: boolean | 'unknown', promotedEntry: object | null, explanation: string },
+ *   errorDetail: string | null,
+ *   httpStatus: number | null,
+ *   isLive: boolean,
+ * }>}
+ */
+export async function cancelReservation(input) {
+  const {
+    reservationId,
+    currentStatus = 'confirmed',
+    hasWaitlistEntries = false,
+  } = input
+
+  // ── Mock mode ────────────────────────────────────────────────────────────
+  if (API_MODE === 'mock') {
+    if (currentStatus === 'cancelled') {
+      return {
+        outcome: 'already_cancelled',
+        reservation: null,
+        promotion: {
+          occurred: false,
+          promotedEntry: null,
+          explanation: 'Reservation was already cancelled. The backend returns this record unchanged (idempotent cancel). No capacity was re-released and no promotion occurred.',
+        },
+        errorDetail: null,
+        httpStatus: 200,
+        isLive: false,
+      }
+    }
+
+    if (currentStatus === 'waitlisted') {
+      return {
+        outcome: 'cancelled',
+        reservation: null,
+        promotion: {
+          occurred: false,
+          promotedEntry: null,
+          explanation: 'Cancelling a waitlisted reservation does not trigger promotion. Waitlisted entries never held confirmed capacity — the confirmed count for this slot is unchanged. The DB invariant confirmed_count ≤ capacity is preserved.',
+        },
+        errorDetail: null,
+        httpStatus: 200,
+        isLive: false,
+      }
+    }
+
+    // currentStatus === 'confirmed'
+    if (hasWaitlistEntries) {
+      const oldest = mockWaitlistQueue[0]
+      return {
+        outcome: 'cancelled',
+        reservation: null,
+        promotion: {
+          occurred: true,
+          promotedEntry: oldest ?? null,
+          explanation: `Confirmed cancellation released one confirmed seat. The backend atomically promoted the oldest waitlisted entry (${oldest?.displayName ?? 'position 1'}) to confirmed — ORDER BY created_at ASC, id ASC. The DB invariant confirmed_count ≤ capacity is preserved.`,
+        },
+        errorDetail: null,
+        httpStatus: 200,
+        isLive: false,
+      }
+    }
+
+    return {
+      outcome: 'cancelled',
+      reservation: null,
+      promotion: {
+        occurred: false,
+        promotedEntry: null,
+        explanation: 'Confirmed cancellation released one confirmed seat. No waitlisted entries were available for this slot, so no promotion occurred. Confirmed count decremented.',
+      },
+      errorDetail: null,
+      httpStatus: 200,
+      isLive: false,
+    }
+  }
+
+  // ── Live mode ─────────────────────────────────────────────────────────────
+  // Requires a concrete reservation UUID — do not guess or fabricate an id.
+  if (!reservationId) {
+    return {
+      outcome: 'error',
+      reservation: null,
+      promotion: { occurred: false, promotedEntry: null, explanation: '' },
+      errorDetail: 'no_reservation_id: live cancel requires a UUID from a successful create response',
+      httpStatus: null,
+      isLive: true,
+    }
+  }
+
+  let response
+  try {
+    response = await apiFetch(`/reservations/${reservationId}/cancel`, {
+      method: 'POST',
+      // No request body — backend expects none for this endpoint
+    })
+  } catch (networkError) {
+    return {
+      outcome: 'error',
+      reservation: null,
+      promotion: { occurred: false, promotedEntry: null, explanation: '' },
+      errorDetail: networkError.message,
+      httpStatus: null,
+      isLive: true,
+    }
+  }
+
+  const { status, body } = response
+
+  if (status === 200) {
+    // Determine whether promotion may have occurred.
+    // The cancel endpoint returns ONLY the cancelled reservation — promoted entry is NOT returned.
+    // Conservative: if the original status was confirmed, promotion is 'unknown'.
+    const wasConfirmed = currentStatus === 'confirmed'
+    const alreadyCancelled = currentStatus === 'cancelled'
+
+    const promotionOccurred = wasConfirmed ? 'unknown' : false
+    const promotionExplanation = wasConfirmed
+      ? 'If a waitlisted reservation was available, the backend may have promoted the oldest waitlisted entry atomically. The current API returns only the cancelled reservation — promoted reservation lookup requires GET /reservations/{id} which does not yet exist.'
+      : 'Waitlisted cancellation does not trigger promotion. Waitlisted entries never held confirmed capacity.'
+
+    return {
+      outcome: alreadyCancelled ? 'already_cancelled' : 'cancelled',
+      reservation: body,
+      promotion: {
+        occurred: promotionOccurred,
+        promotedEntry: null,
+        explanation: promotionExplanation,
+      },
+      errorDetail: null,
+      httpStatus: 200,
+      isLive: true,
+    }
+  }
+
+  if (status === 404) {
+    return {
+      outcome: 'reservation_not_found',
+      reservation: null,
+      promotion: { occurred: false, promotedEntry: null, explanation: '' },
+      errorDetail: 'reservation_not_found',
+      httpStatus: 404,
+      isLive: true,
+    }
+  }
+
+  return {
+    outcome: 'error',
+    reservation: null,
+    promotion: { occurred: false, promotedEntry: null, explanation: '' },
+    errorDetail: `server_error_${status}`,
+    httpStatus: status,
+    isLive: true,
+  }
+}
+
+/**
  * Returns the confirmation scenario detail for the given scenario id.
  * Scenarios: confirmed | waitlisted | slot_full | waitlist_full
  */
