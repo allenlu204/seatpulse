@@ -11,14 +11,13 @@ const PROMOTION_STEPS = [
     id: 'fifo-select',
     number: '02',
     title: 'Oldest waitlisted entry wins',
-    body: 'The backend queries waitlisted entries for that slot ordered by created_at ASC, id ASC. The single oldest entry is selected — no tie-breaking ambiguity.',
-    code: 'ORDER BY created_at ASC, id ASC LIMIT 1',
+    body: 'The guest who has been waiting the longest is selected first — no ambiguity, no tie-breaking needed.',
   },
   {
     id: 'atomic',
     number: '03',
-    title: 'Promotion is atomic',
-    body: 'The status change from waitlisted to confirmed happens inside the same database transaction as the cancellation. No double-booking, no gap between cancel and promote.',
+    title: 'Promotion is instant',
+    body: 'The status change from waitlisted to confirmed happens at the same time as the cancellation — both together, or neither. No double-booking, no gap.',
   },
   {
     id: 'no-cascade',

@@ -3,35 +3,35 @@ import { Card, SectionHeader } from '../ui'
 const CORRECTNESS_CARDS = [
   {
     id: 'anti-oversell',
-    eyebrow: 'Transaction safety',
-    title: 'Anti-oversell transaction',
+    eyebrow: 'No double-booking',
+    title: 'Accurate seats, every time',
     body:
-      'Every reservation request acquires a slot-level SELECT … FOR UPDATE lock before touching confirmed counts. This serialises concurrent writes so two requests arriving at the same millisecond cannot both read "1 seat left" and both succeed.',
-    tag: 'reservation.py',
+      'When two guests request the same last seat at the same moment, exactly one gets it — never both. Seat availability is verified before any reservation is accepted.',
+    tag: 'Overselling prevented',
   },
   {
     id: 'idempotency',
-    eyebrow: 'Replay safety',
-    title: 'Idempotency replay',
+    eyebrow: 'No duplicate reservations',
+    title: 'Submitting twice changes nothing',
     body:
-      'Duplicate requests — identical customer, slot, and idempotency key — return the existing reservation record without re-entering the lock path. Network retries and double-submits produce no extra rows.',
-    tag: 'idempotency pre-check',
+      'If the same request is submitted more than once, the original reservation is returned unchanged. You will not end up with duplicate bookings from retries or double-clicks.',
+    tag: 'Safe to retry',
   },
   {
     id: 'waitlist',
-    eyebrow: 'Fairness guarantee',
-    title: 'FIFO waitlist promotion',
+    eyebrow: 'Fair queue',
+    title: 'First in, first served',
     body:
-      'When a confirmed reservation is cancelled, the oldest waitlisted entry for that slot is promoted atomically within the same transaction. Order is determined by created_at ASC, id ASC — no gaps, no skips.',
-    tag: 'cancel → promote',
+      'When a seat opens up, the guest who has been waiting longest moves to confirmed first. Waitlist position is set the moment you join — no gaps, no skips.',
+    tag: 'FIFO promotion',
   },
   {
     id: 'invariant',
-    eyebrow: 'DB invariant evidence',
-    title: 'Confirmed count ≤ capacity',
+    eyebrow: 'Accurate capacity',
+    title: 'Seat counts you can trust',
     body:
-      'A diagnostic query scans every active slot and returns rows where confirmed_count exceeds capacity. A correct run always returns zero rows — the DB invariant holds. Evidence is documented in the About page alongside the full test suite results.',
-    tag: 'invariant check',
+      'Confirmed seat counts are verified on every reservation request. The system never allows more confirmed reservations than a slot can hold. Evidence is on the About page.',
+    tag: 'Capacity guaranteed',
   },
 ]
 

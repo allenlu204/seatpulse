@@ -20,7 +20,7 @@ export default function ReservationSummary({
         <SectionHeader
           eyebrow="Step 1 of 2"
           title="Reservation summary"
-          description="Select a demo scenario to see how each slot state maps to a backend reservation outcome. The summary updates to reflect the chosen slot."
+          description="Choose a reservation status to review. The summary below updates to reflect your selection."
           style={{ marginBottom: 'var(--space-8)' }}
         />
 
@@ -28,11 +28,11 @@ export default function ReservationSummary({
         <div style={{ maxWidth: 'var(--form-max-width)', marginBottom: 'var(--space-8)' }}>
           <Select
             id="confirmation-scenario"
-            label="Demo outcome scenario"
+            label="Reservation scenario"
             value={scenario}
             onChange={(e) => onScenarioChange(e.target.value)}
             options={SCENARIO_OPTIONS}
-            helperText="Each scenario maps to a real slot state and backend response."
+            helperText="Review how each availability situation affects your booking."
           />
         </div>
 
@@ -130,7 +130,7 @@ export default function ReservationSummary({
                         margin: 0,
                       }}
                     >
-                      Waitlist entries (tracked separately, not counted above)
+                      Waitlist entries
                     </p>
                     <span
                       style={{
@@ -149,40 +149,6 @@ export default function ReservationSummary({
                 )}
               </div>
 
-              {/* Scenario hint */}
-              <div
-                style={{
-                  borderTop: '1px solid var(--color-border)',
-                  paddingTop: 'var(--space-3)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 'var(--space-2)',
-                }}
-              >
-                <span
-                  style={{
-                    fontFamily: 'var(--font-ui)',
-                    fontSize: 'var(--text-xs)',
-                    color: 'var(--color-text-secondary)',
-                  }}
-                >
-                  Scenario result:
-                </span>
-                <span
-                  style={{
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: 'var(--text-xs)',
-                    fontWeight: 600,
-                    color: 'var(--color-text-primary)',
-                    background: 'var(--color-bg-muted)',
-                    border: '1px solid var(--color-border)',
-                    borderRadius: 'var(--radius-sm)',
-                    padding: '2px var(--space-2)',
-                  }}
-                >
-                  {detail.badgeStatus}
-                </span>
-              </div>
             </div>
           </Card>
         </div>

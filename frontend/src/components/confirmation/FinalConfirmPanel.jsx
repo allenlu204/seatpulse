@@ -13,7 +13,7 @@ export default function FinalConfirmPanel({ detail, onSubmit }) {
       <div className="sp-container">
         <div style={{ maxWidth: 'var(--form-max-width)', display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
 
-          {/* Scenario preview — what will be simulated */}
+          {/* Reservation example summary */}
           <div
             style={{
               background: 'var(--color-surface)',
@@ -34,7 +34,7 @@ export default function FinalConfirmPanel({ detail, onSubmit }) {
                 margin: '0 0 var(--space-2)',
               }}
             >
-              Selected scenario
+              Reservation example
             </p>
             <p
               style={{
@@ -49,16 +49,13 @@ export default function FinalConfirmPanel({ detail, onSubmit }) {
             </p>
             <p
               style={{
-                fontFamily: 'var(--font-mono)',
+                fontFamily: 'var(--font-ui)',
                 fontSize: 'var(--text-xs)',
                 color: 'var(--color-text-secondary)',
                 margin: 0,
               }}
             >
-              Expected result:{' '}
-              <span style={{ color: 'var(--color-text-primary)', fontWeight: 600 }}>
-                {detail.httpResult}
-              </span>
+              Click confirm to see the outcome for this reservation.
             </p>
           </div>
 
@@ -108,7 +105,7 @@ export default function FinalConfirmPanel({ detail, onSubmit }) {
               lineHeight: 1.5,
             }}
           >
-            Mock only — no reservation will be created in a real database. No API call is made.
+            This is a demo — no real reservation is created.
           </p>
         </div>
       </div>

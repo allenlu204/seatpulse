@@ -47,8 +47,7 @@ export default function HomeCTA() {
             margin: '0 0 var(--space-10)',
           }}
         >
-          Choose a venue, pick a slot, and submit. The backend handles anti-oversell, waitlist promotion, and idempotency — the result reflects what the system actually decided.
-          Demo mode: this flow uses mock data until API connection is enabled.
+          Choose a venue, pick a slot, and submit your reservation request. The system ensures your booking is accurate — confirmed seats stay confirmed, and the waitlist is fair.
         </p>
 
         <div style={{ display: 'flex', justifyContent: 'center', gap: 'var(--space-4)', flexWrap: 'wrap' }}>

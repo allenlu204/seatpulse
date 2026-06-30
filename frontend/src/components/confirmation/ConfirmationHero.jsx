@@ -29,7 +29,7 @@ export default function ConfirmationHero() {
             margin: '0 0 var(--space-3)',
           }}
         >
-          Reservation confirmation · Mock simulation
+          Reservation confirmation
         </p>
 
         <h1
@@ -56,7 +56,7 @@ export default function ConfirmationHero() {
           }}
         >
           Review your restaurant, slot, and guest details below. When ready,
-          confirm to see a mock reservation result.
+          confirm to see your reservation status.
         </p>
 
         {/* Explicit non-payment disclaimer */}

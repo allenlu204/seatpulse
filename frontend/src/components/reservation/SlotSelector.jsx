@@ -27,7 +27,7 @@ export default function SlotSelector({ slots, selectedSlotId, onSelect }) {
       <SectionHeader
         eyebrow="Step 2 of 3"
         title="Select a time slot"
-        description="Each slot shows confirmed seat capacity. Waitlisted reservations are tracked separately and never count toward confirmed capacity — this mirrors the backend DB invariant."
+        description="Each slot shows its confirmed seat count. Select one with available seats, or choose a slot with waitlist availability to join the queue."
         style={{ marginBottom: 'var(--space-10)' }}
       />
 

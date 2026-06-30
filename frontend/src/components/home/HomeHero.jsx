@@ -137,31 +137,43 @@ export default function HomeHero() {
               style={{
                 position: 'relative',
                 zIndex: 1,
-                background: 'rgba(255,255,255,0.75)',
+                background: 'rgba(255,255,255,0.82)',
                 backdropFilter: 'blur(4px)',
                 borderRadius: 'var(--radius-md)',
                 padding: 'var(--space-4) var(--space-5)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 'var(--space-2)',
               }}
             >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+                <span
+                  style={{ fontSize: 13, color: 'var(--color-success)' }}
+                  aria-hidden="true"
+                >
+                  ✓
+                </span>
+                <p
+                  style={{
+                    fontFamily: 'var(--font-ui)',
+                    fontSize: 'var(--text-sm)',
+                    fontWeight: 600,
+                    color: 'var(--color-success)',
+                    margin: 0,
+                  }}
+                >
+                  Reservation confirmed
+                </p>
+              </div>
               <p
                 style={{
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: 'var(--text-xs)',
-                  color: 'var(--color-success)',
-                  margin: '0 0 var(--space-1)',
-                }}
-              >
-                ✓ confirmed_count ≤ capacity — 0 violations
-              </p>
-              <p
-                style={{
-                  fontFamily: 'var(--font-mono)',
+                  fontFamily: 'var(--font-ui)',
                   fontSize: 'var(--text-xs)',
                   color: 'var(--color-text-secondary)',
                   margin: 0,
                 }}
               >
-                SELECT slot_id, confirmed_count, capacity …
+                Glasshouse Bistro · Dinner · Tonight · 2 guests
               </p>
             </div>
           </div>

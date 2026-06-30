@@ -9,7 +9,7 @@ const COMPARISON = [
     rows: [
       { label: 'Promotion triggered?', value: 'No', highlight: false },
       { label: 'Confirmed count changes?', value: 'No', highlight: false },
-      { label: 'DB invariant affected?', value: 'No — count was never held', highlight: false },
+      { label: 'Seat count changes?', value: 'No — not a confirmed seat', highlight: false },
       { label: 'Other queue entries?', value: 'Unchanged, shift stays', highlight: false },
     ],
     note: 'Waitlisted entries never held a confirmed seat. Cancelling one does not release confirmed capacity and cannot trigger promotion.',
@@ -23,10 +23,10 @@ const COMPARISON = [
     rows: [
       { label: 'Promotion triggered?', value: 'Yes — if waitlist exists', highlight: true },
       { label: 'Confirmed count changes?', value: 'Decrements by 1', highlight: true },
-      { label: 'DB invariant affected?', value: 'Rebalanced — still valid', highlight: false },
+      { label: 'Seat count changes?', value: 'Decrements, then may rebalance', highlight: false },
       { label: 'Oldest waitlisted entry?', value: 'Promoted to confirmed', highlight: true },
     ],
-    note: 'Cancelling a confirmed reservation releases one confirmed seat. If a waitlisted entry exists, the backend atomically promotes the oldest — ORDER BY created_at ASC, id ASC.',
+    note: 'Cancelling a confirmed reservation releases one seat. If guests are on the waitlist, the one who has waited longest is automatically moved to confirmed.',
     accentColor: 'var(--confirmation-sage)',
   },
 ]
@@ -159,48 +159,6 @@ export default function WaitlistCancellationCard() {
           ))}
         </div>
 
-        {/* API endpoint note */}
-        <div
-          style={{
-            maxWidth: '760px',
-            marginTop: 'var(--space-6)',
-            padding: 'var(--space-3) var(--space-4)',
-            background: 'var(--color-surface)',
-            border: '1px solid var(--color-border)',
-            borderRadius: 'var(--radius-md)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 'var(--space-4)',
-            flexWrap: 'wrap',
-          }}
-        >
-          <span
-            style={{
-              fontFamily: 'var(--font-mono)',
-              fontSize: '11px',
-              color: 'var(--color-text-secondary)',
-              background: 'var(--color-bg-muted)',
-              border: '1px solid var(--color-border)',
-              borderRadius: 'var(--radius-sm)',
-              padding: '3px var(--space-2)',
-              flexShrink: 0,
-            }}
-          >
-            POST /reservations/&#x7b;id&#x7d;/cancel
-          </span>
-          <p
-            style={{
-              fontFamily: 'var(--font-ui)',
-              fontSize: 'var(--text-xs)',
-              color: 'var(--color-text-secondary)',
-              margin: 0,
-              lineHeight: 1.5,
-            }}
-          >
-            No request body. Returns HTTP 200 with the cancelled reservation only. Promoted entry
-            lookup requires <span style={{ fontFamily: 'var(--font-mono)' }}>GET /reservations/&#x7b;id&#x7d;</span> which does not yet exist.
-          </p>
-        </div>
       </div>
     </section>
   )

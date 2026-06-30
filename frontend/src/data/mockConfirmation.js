@@ -10,10 +10,10 @@
  */
 
 export const SCENARIO_OPTIONS = [
-  { value: 'confirmed',      label: 'Confirmed — slot available, request accepted' },
-  { value: 'waitlisted',    label: 'Waitlisted — slot full, FIFO queue entry created' },
-  { value: 'slot_full',     label: 'Slot Full — no availability, waitlist off' },
-  { value: 'waitlist_full', label: 'Waitlist Full — slot and queue both at capacity' },
+  { value: 'confirmed',      label: 'Confirmed — seat available, reservation accepted' },
+  { value: 'waitlisted',    label: 'Waitlisted — slot full, added to waitlist' },
+  { value: 'slot_full',     label: 'Slot Full — no availability, waitlist not enabled' },
+  { value: 'waitlist_full', label: 'Waitlist Full — slot and waitlist both at capacity' },
 ]
 
 /**
@@ -34,10 +34,10 @@ export const SCENARIO_DETAIL = {
     eyebrow:      'Reservation accepted',
     headline:     'Your reservation is confirmed.',
     description:
-      'The backend acquired a slot-level SELECT … FOR UPDATE lock, verified confirmed_count < capacity, and inserted the reservation atomically. The anti-oversell transaction completed without contention. Confirmed reservations count toward slot capacity.',
+      'A seat was available and your reservation has been accepted. Your confirmed booking is now on record for the selected slot.',
     httpResult:   'HTTP 201 — new reservation record created',
     idempotencyNote:
-      'Mock note: a duplicate submission with the same request ID would replay and return this same confirmed reservation (HTTP 200) rather than inserting a second record.',
+      'Submitting the same request a second time returns your existing reservation unchanged — no duplicate is created.',
   },
 
   waitlisted: {
@@ -51,10 +51,10 @@ export const SCENARIO_DETAIL = {
     eyebrow:      'Waitlisted',
     headline:     "You're on the waitlist.",
     description:
-      'The slot is at confirmed capacity (16 / 16). With allow_waitlist=true, the backend added your request to the FIFO queue. Position is determined by created_at ASC, id ASC. Waitlisted reservations do not count toward confirmed capacity — the DB invariant confirmed_count ≤ capacity is preserved. The oldest entry is promoted when a confirmed reservation is cancelled.',
+      "This slot is currently full. Your request has been added to the waitlist. You'll be moved up automatically when a confirmed guest cancels.",
     httpResult:   'HTTP 201 — reservation created with status: waitlisted',
     idempotencyNote:
-      'Mock note: a duplicate submission with the same request ID would replay and return this same waitlisted reservation unchanged.',
+      'Submitting the same request a second time returns your existing waitlist entry unchanged.',
   },
 
   slot_full: {
@@ -68,7 +68,7 @@ export const SCENARIO_DETAIL = {
     eyebrow:      'No availability',
     headline:     'This slot is full.',
     description:
-      'The slot reached confirmed capacity (16 / 16) and waitlist is disabled for this slot. The backend returned HTTP 409 with detail: slot_full. No reservation was created. The DB invariant confirmed_count ≤ capacity is maintained.',
+      'This slot has no seats remaining, and the waitlist is not available for this slot. No reservation was created.',
     httpResult:   'HTTP 409 — detail: slot_full (no reservation created)',
     idempotencyNote: null,
   },
@@ -84,7 +84,7 @@ export const SCENARIO_DETAIL = {
     eyebrow:      'No availability',
     headline:     'The slot and waitlist are both full.',
     description:
-      'The slot is at confirmed capacity (16 / 16) and the waitlist has reached its maximum of 20 entries (DEFAULT_WAITLIST_CAPACITY = 20, a service-level constant). The backend returned HTTP 409 with detail: waitlist_full. No reservation was created.',
+      'This slot has reached both its seat capacity and its waitlist limit. No further reservations or waitlist entries are available at this time.',
     httpResult:   'HTTP 409 — detail: waitlist_full (no reservation created)',
     idempotencyNote: null,
   },

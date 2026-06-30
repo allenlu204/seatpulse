@@ -11,8 +11,8 @@ export default function RestaurantSelector({ restaurants, selectedId, onSelect }
     <div>
       <SectionHeader
         eyebrow="Step 1 of 3"
-        title="Choose a demo restaurant"
-        description="Each venue represents a different slot capacity scenario. Select one to see its mock slots."
+        title="Choose a venue"
+        description="Choose a venue to see available reservation times."
         style={{ marginBottom: 'var(--space-10)' }}
       />
 

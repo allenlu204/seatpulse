@@ -21,7 +21,7 @@ export default function ReservationHero() {
               margin: '0 0 var(--space-4)',
             }}
           >
-            Demo mode
+            Make a reservation
           </p>
 
           <h1
@@ -34,10 +34,10 @@ export default function ReservationHero() {
               margin: '0 0 var(--space-6)',
             }}
           >
-            Reserve a slot.
+            Choose a venue.
             <br />
             <span style={{ color: 'var(--color-primary)' }}>
-              The backend enforces correctness.
+              Reserve your seat.
             </span>
           </h1>
 
@@ -50,61 +50,21 @@ export default function ReservationHero() {
               margin: '0 0 var(--space-8)',
             }}
           >
-            Demo mode: this flow uses mock data until API connection is enabled.
-            The backend correctness rules shown here — anti-oversell, idempotency
-            replay, and FIFO waitlist promotion — match the existing service design.
+            Select a restaurant and time slot below, then enter your details.
+            You'll see immediately whether your reservation is confirmed or if
+            you've been added to the waitlist.
           </p>
-
-          <div
-            style={{
-              display: 'flex',
-              gap: 'var(--space-8)',
-              flexWrap: 'wrap',
-            }}
-          >
-            {[
-              { label: 'Anti-oversell', detail: 'SELECT … FOR UPDATE slot lock' },
-              { label: 'Idempotency', detail: 'replay returns existing record' },
-              { label: 'FIFO waitlist', detail: 'oldest entry promoted on cancel' },
-            ].map(({ label, detail }) => (
-              <div key={label}>
-                <p
-                  style={{
-                    fontFamily: 'var(--font-ui)',
-                    fontSize: 'var(--text-xs)',
-                    fontWeight: 600,
-                    letterSpacing: '0.06em',
-                    textTransform: 'uppercase',
-                    color: 'var(--color-primary)',
-                    margin: '0 0 2px',
-                  }}
-                >
-                  {label}
-                </p>
-                <p
-                  style={{
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: 'var(--text-xs)',
-                    color: 'var(--reservation-hero-text-secondary)',
-                    margin: 0,
-                  }}
-                >
-                  {detail}
-                </p>
-              </div>
-            ))}
-          </div>
 
           <p
             style={{
               fontFamily: 'var(--font-ui)',
               fontSize: 'var(--text-sm)',
               color: 'var(--reservation-hero-text-secondary)',
-              margin: 'var(--space-8) 0 0',
+              margin: 0,
               opacity: 0.65,
             }}
           >
-            Select a venue below to begin ↓
+            Complete the steps below to continue ↓
           </p>
         </div>
       </div>

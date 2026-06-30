@@ -7,28 +7,28 @@ const STEPS = [
     label: 'Reservation',
     route: '/reservation',
     description:
-      'Pick a restaurant and time slot. Submit triggers the anti-oversell transaction — slot lock acquired, duplicate check, confirmed count verified, then insert.',
+      'Pick a restaurant and time slot. Submit your request — the system checks availability and confirms your seat or adds you to the waitlist.',
   },
   {
     number: '02',
     label: 'Waitlist',
     route: '/waitlist',
     description:
-      'When a slot is full, join the waitlist. The engine records your position; FIFO promotion fires automatically when a confirmed seat is released.',
+      "When a slot is full, join the waitlist to hold your place. If a confirmed guest cancels, you'll move up automatically.",
   },
   {
     number: '03',
     label: 'Confirmation',
     route: '/confirmation',
     description:
-      'Review your reservation result. Confirmed and waitlisted are reservation statuses; slot_full and waitlist_full are create outcomes returned when no reservation is created.',
+      "Review your reservation status. You'll see whether your seat was confirmed, if you joined the waitlist, or if no availability was found.",
   },
   {
     number: '04',
     label: 'Evidence',
     route: '/about',
     description:
-      'The invariant check — confirmed_count ≤ capacity for every slot — must return zero violations. The About page documents the test evidence and DB invariant result that support the backend correctness story.',
+      'See the technical evidence behind the system — test results, architecture overview, and how the backend keeps reservations correct.',
   },
 ]
 

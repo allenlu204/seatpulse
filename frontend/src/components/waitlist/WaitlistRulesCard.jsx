@@ -3,28 +3,21 @@ import { SectionHeader } from '../ui'
 const RULES = [
   {
     id: 'capacity',
-    label: 'Default waitlist capacity',
-    value: '20 entries per slot',
-    detail: 'Configurable at the service level. When waitlistedCount reaches waitlistCapacity, the slot state becomes waitlist_full.',
+    label: 'Waitlist limit',
+    value: 'Up to 20 entries per slot',
+    detail: 'When the waitlist is full, no new entries are accepted. The slot shows a "Waitlist full" status.',
   },
   {
     id: 'full-state',
-    label: 'waitlist_full condition',
-    value: 'waitlistedCount >= waitlistCapacity',
-    detail: 'No further waitlist entries are accepted. The frontend shows a StatusBadge: waitlist_full.',
+    label: 'Waitlist full',
+    value: 'No more entries accepted',
+    detail: 'When both confirmed seats and waitlist entries are at capacity, the slot is fully closed to new requests.',
   },
   {
     id: 'separation',
     label: 'Confirmed vs waitlisted',
-    value: 'Completely separate counts',
-    detail: 'Waitlisted reservations are never counted toward confirmed capacity. The CapacityMeter only reflects confirmedCount / capacity.',
-  },
-  {
-    id: 'invariant',
-    label: 'DB invariant',
-    value: 'confirmed_count ≤ capacity',
-    detail: 'This invariant holds at all times. The diagnostic query returns 0 rows when the system is correct.',
-    code: 'SELECT slot_id WHERE confirmed_count > capacity',
+    value: 'Tracked separately',
+    detail: 'Waitlisted guests do not occupy a confirmed seat. Confirmed seat count and waitlist count are independent of each other.',
   },
 ]
 
@@ -41,8 +34,8 @@ export default function WaitlistRulesCard() {
       <div className="sp-container">
         <SectionHeader
           eyebrow="Waitlist rules"
-          title="Capacity semantics"
-          description="These rules are enforced by the backend service layer. The frontend displays them; it does not enforce them."
+          title="How the waitlist works"
+          description="These rules apply to every slot. The waitlist and confirmed seats are always tracked independently."
           style={{ marginBottom: 'var(--space-10)' }}
         />
 
@@ -106,23 +99,6 @@ export default function WaitlistRulesCard() {
                   >
                     {rule.detail}
                   </p>
-                  {rule.code && (
-                    <span
-                      style={{
-                        display: 'inline-block',
-                        marginTop: 'var(--space-2)',
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: '11px',
-                        color: 'var(--color-text-secondary)',
-                        background: 'var(--color-bg-muted)',
-                        border: '1px solid var(--color-border)',
-                        borderRadius: 'var(--radius-sm)',
-                        padding: '3px var(--space-2)',
-                      }}
-                    >
-                      {rule.code}
-                    </span>
-                  )}
                 </div>
               </div>
             ))}

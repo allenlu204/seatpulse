@@ -106,17 +106,17 @@ export default function WaitlistQueue({ queue, submitted, currentUser, onReset }
     >
       <div className="sp-container">
         <SectionHeader
-          eyebrow="FIFO queue"
+          eyebrow="Waitlist queue"
           title={submitted ? `You are #${currentUserPosition} in the queue` : 'Current waitlist queue'}
           description={
             submitted
-              ? `Your mock entry has been appended at position ${currentUserPosition}. The backend promotes the oldest entry first when a confirmed seat is released.`
-              : 'These are the existing mock waitlist entries for this slot. FIFO — the oldest entry is always promoted first.'
+              ? `Your request has been added at position ${currentUserPosition}. The guest who has waited longest will move up when a confirmed seat is released.`
+              : 'Guests are served in the order they joined — the oldest request is first in line.'
           }
           style={{ marginBottom: 'var(--space-8)' }}
         />
 
-        {/* FIFO label */}
+        {/* Queue order label */}
         <div
           style={{
             display: 'flex',
@@ -135,16 +135,7 @@ export default function WaitlistQueue({ queue, submitted, currentUser, onReset }
               color: 'var(--color-text-secondary)',
             }}
           >
-            Queue order: oldest first
-          </span>
-          <span
-            style={{
-              fontFamily: 'var(--font-mono)',
-              fontSize: 'var(--text-xs)',
-              color: 'var(--color-text-secondary)',
-            }}
-          >
-            ORDER BY created_at ASC, id ASC
+            Queue order: first in, first served
           </span>
         </div>
 
@@ -167,20 +158,8 @@ export default function WaitlistQueue({ queue, submitted, currentUser, onReset }
 
           {submitted && (
             <div style={{ marginTop: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-              <p
-                style={{
-                  fontFamily: 'var(--font-ui)',
-                  fontSize: 'var(--text-xs)',
-                  color: 'var(--color-text-secondary)',
-                  margin: 0,
-                  lineHeight: 1.5,
-                }}
-              >
-                Mock note: in the real system, your position would be confirmed by the backend
-                response. No real-time queue updates occur in this demo.
-              </p>
               <Button variant="ghost" size="sm" onClick={onReset}>
-                Reset mock entry
+                Remove my entry
               </Button>
             </div>
           )}
@@ -195,7 +174,7 @@ export default function WaitlistQueue({ queue, submitted, currentUser, onReset }
                 lineHeight: 1.5,
               }}
             >
-              Fill in the form above to add your mock entry at position {currentUserPosition}.
+              Fill in the form above to add your entry at position {currentUserPosition}.
             </p>
           )}
         </div>

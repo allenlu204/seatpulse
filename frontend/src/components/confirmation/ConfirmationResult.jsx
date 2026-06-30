@@ -225,40 +225,6 @@ export default function ConfirmationResult({
                 {formData.email && <SummaryRow label="Email" value={formData.email} mono />}
                 {formData.phone && <SummaryRow label="Phone" value={formData.phone} />}
 
-                {/* HTTP result note */}
-                <div
-                  style={{
-                    marginTop: 'var(--space-5)',
-                    padding: 'var(--space-3)',
-                    background: 'var(--color-bg-muted)',
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid var(--color-border)',
-                  }}
-                >
-                  <p
-                    style={{
-                      fontFamily: 'var(--font-ui)',
-                      fontSize: 'var(--text-xs)',
-                      fontWeight: 600,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.06em',
-                      color: 'var(--color-text-secondary)',
-                      margin: '0 0 var(--space-1)',
-                    }}
-                  >
-                    Backend response (mock)
-                  </p>
-                  <p
-                    style={{
-                      fontFamily: 'var(--font-mono)',
-                      fontSize: 'var(--text-xs)',
-                      color: 'var(--color-text-primary)',
-                      margin: 0,
-                    }}
-                  >
-                    {detail.httpResult}
-                  </p>
-                </div>
               </div>
             </Card>
 
@@ -282,7 +248,6 @@ export default function ConfirmationResult({
               </p>
             )}
 
-            {/* Mock note */}
             <p
               style={{
                 fontFamily: 'var(--font-ui)',
@@ -294,8 +259,7 @@ export default function ConfirmationResult({
                 opacity: 0.75,
               }}
             >
-              Mock simulation only — no real reservation was created.
-              No data was sent to any server.
+              This is a demo scenario — no real reservation was created.
             </p>
 
             {/* Action row — all ghost, no second primary */}

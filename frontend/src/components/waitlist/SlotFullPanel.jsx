@@ -13,7 +13,7 @@ export default function SlotFullPanel({ restaurant, slot }) {
         <SectionHeader
           eyebrow="Demo scenario"
           title="This slot is full"
-          description="The confirmed seat count has reached slot capacity. Waitlisted reservations are tracked separately and do not count toward confirmed capacity."
+          description="This slot has no confirmed seats remaining. Join the waitlist below to hold your place — you'll move up if a seat becomes available."
           style={{ marginBottom: 'var(--space-10)' }}
         />
 
@@ -157,8 +157,7 @@ export default function SlotFullPanel({ restaurant, slot }) {
                     lineHeight: 1.5,
                   }}
                 >
-                  Waitlisted reservations do not count toward confirmed capacity.
-                  The DB invariant confirmed_count ≤ capacity is maintained by the backend.
+                  Waitlisted guests do not occupy a confirmed seat — they are tracked separately.
                 </p>
               </div>
             </div>

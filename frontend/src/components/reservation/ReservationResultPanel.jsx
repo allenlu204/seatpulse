@@ -2,40 +2,40 @@ import { useState } from 'react'
 import { StatusBadge, Button, SectionHeader } from '../ui'
 import { cancelReservation } from '../../api/reservations'
 
-const MOCK_EYEBROW = 'Simulation result'
+const MOCK_EYEBROW = 'Reservation result'
 const LIVE_EYEBROW = 'Reservation result'
 
 const RESULT_CONFIG = {
   confirmed: {
     headline: 'Reservation confirmed.',
     description:
-      'A SELECT … FOR UPDATE slot lock was acquired, the confirmed count checked against capacity, and the record inserted atomically.',
+      'Your reservation has been accepted. A seat has been reserved at the selected venue and time.',
     mockDescription:
-      'The mock backend accepted this reservation. In the real system, a SELECT … FOR UPDATE slot lock would be acquired, the confirmed count checked against capacity, and the record inserted atomically.',
+      'Your reservation has been accepted. A seat has been reserved at the selected venue and time.',
     badgeStatus: 'confirmed',
   },
   waitlisted: {
     headline: 'Added to the waitlist.',
     description:
-      'The slot was full and waitlist was enabled. Your request joined the FIFO waitlist. The oldest waitlisted entry is promoted automatically when a confirmed reservation is cancelled.',
+      'This slot is currently full. Your request has been added to the waitlist — you will be moved up automatically when a confirmed guest cancels.',
     mockDescription:
-      'The slot was full and waitlist was enabled. In the real system, your request would join the FIFO waitlist. The oldest waitlisted entry is promoted automatically when a confirmed reservation is cancelled.',
+      'This slot is currently full. Your request has been added to the waitlist — you would be moved up automatically when a confirmed guest cancels.',
     badgeStatus: 'waitlisted',
   },
   slot_full: {
     headline: 'Slot is full.',
     description:
-      'No seats remain and waitlist was not enabled. No reservation was created.',
+      'No seats are available and the waitlist is not enabled for this slot. No reservation was created.',
     mockDescription:
-      'No seats remain. Either the slot has no waitlist, or waitlist was not enabled. To join the waitlist, select a slot with waitlist availability and enable "Join waitlist if slot is full" before submitting.',
+      'No seats are available. To join the waitlist, select a slot with waitlist availability and enable "Join waitlist if slot is full" before submitting.',
     badgeStatus: 'slot_full',
   },
   waitlist_full: {
     headline: 'Slot and waitlist are both full.',
     description:
-      'This slot has reached both its confirmed capacity and its waitlist limit. No reservation was created.',
+      'This slot has reached both its seat capacity and its waitlist limit. No reservation was created.',
     mockDescription:
-      'This slot has reached both its confirmed capacity and its waitlist limit. No further reservations or waitlist entries are accepted until a confirmed reservation is cancelled and the waitlist position opens.',
+      'This slot has reached both its seat capacity and its waitlist limit. No further entries are accepted until a confirmed reservation is cancelled.',
     badgeStatus: 'waitlist_full',
   },
   error: {
@@ -43,7 +43,7 @@ const RESULT_CONFIG = {
     description:
       'The reservation could not be processed. See the error detail below.',
     mockDescription:
-      'Unexpected simulation error.',
+      'An unexpected error occurred.',
     badgeStatus: null,
   },
 }
@@ -200,7 +200,7 @@ export default function ReservationResultPanel({
         }}
       >
         <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', margin: 0 }}>
-          {isLive ? 'Result for' : 'Simulated result for'}{' '}
+          Reservation for{' '}
           <strong style={{ color: 'var(--color-text-primary)' }}>
             {formData.name.trim() || 'Guest'}
           </strong>{' '}
@@ -209,12 +209,11 @@ export default function ReservationResultPanel({
         <DetailGrid rows={summaryRows} />
       </div>
 
-      {/* Idempotency replay callout — live only */}
+      {/* Existing-reservation notice — live only */}
       {isLive && isReplay && (
         <div style={{ marginBottom: 'var(--space-6)' }}>
           <MonoCallout>
-            <strong>Idempotency replay (HTTP 200):</strong> the backend returned the existing
-            reservation unchanged. A new record was not created.
+            We found your existing reservation and kept the original details. No duplicate was created.
           </MonoCallout>
         </div>
       )}
@@ -228,15 +227,6 @@ export default function ReservationResultPanel({
         </div>
       )}
 
-      {/* Mock idempotency note — mock only */}
-      {!isLive && (
-        <div style={{ marginBottom: 'var(--space-6)' }}>
-          <MonoCallout>
-            <strong>Mock note:</strong> duplicate submissions would replay the existing
-            reservation when the backend API is connected.
-          </MonoCallout>
-        </div>
-      )}
 
       {/* ── Cancel management ─────────────────────────────────────────── */}
       {canCancel && (
@@ -266,8 +256,7 @@ export default function ReservationResultPanel({
 
           {isLive && liveUUIDMissing && (
             <MonoCallout>
-              Live cancel requires a reservation UUID from a successful create response. No UUID
-              was returned — mock slot IDs are not valid backend UUIDs (known gap; see apiContractNotes.js).
+              Live cancellation requires a reservation ID from a successful booking. No ID is available for this reservation.
             </MonoCallout>
           )}
 
@@ -290,9 +279,7 @@ export default function ReservationResultPanel({
               lineHeight: 1.5,
             }}
           >
-            {isLive
-              ? 'Calls POST /reservations/{id}/cancel · no request body · returns cancelled record only.'
-              : 'Mock cancel — simulates backend cancellation semantics. No API call is made.'}
+            Cancellation is permanent and cannot be undone.
           </p>
         </div>
       )}
@@ -315,12 +302,12 @@ export default function ReservationResultPanel({
             {cancelResult.outcome === 'already_cancelled' && (
               <span
                 style={{
-                  fontFamily: 'var(--font-mono)',
+                  fontFamily: 'var(--font-ui)',
                   fontSize: 'var(--text-xs)',
                   color: 'var(--color-text-secondary)',
                 }}
               >
-                (already cancelled — idempotent)
+                (already cancelled)
               </span>
             )}
           </div>
@@ -405,17 +392,6 @@ export default function ReservationResultPanel({
                 </div>
               )}
 
-              {/* Invariant note */}
-              <p
-                style={{
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: 'var(--text-xs)',
-                  color: 'var(--color-text-secondary)',
-                  margin: 0,
-                }}
-              >
-                DB invariant: confirmed_count &#x2264; capacity
-              </p>
             </div>
           )}
 

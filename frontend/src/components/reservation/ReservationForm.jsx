@@ -1,4 +1,4 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import { Input, Select, Button, SectionHeader } from '../ui'
 
 const PARTY_SIZE_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
@@ -16,7 +16,7 @@ export default function ReservationForm({ slot, formData, onChange, onSubmit, is
     ? slot.displayState === 'waitlist_full'
       ? 'Waitlist is full — no more entries accepted.'
       : 'Waitlist is not available for this slot.'
-    : 'If checked and the slot is full, your request joins the FIFO waitlist.'
+    : "If checked and the slot is full, you'll be added to the waitlist."
 
   function handleSubmit(e) {
     e.preventDefault()
@@ -35,11 +35,7 @@ export default function ReservationForm({ slot, formData, onChange, onSubmit, is
       <SectionHeader
         eyebrow="Step 3 of 3"
         title="Fill in your details"
-        description={
-          isLive
-            ? 'Live mode — submits to POST /reservations. Your name is collected locally; the backend stores a generated customer UUID only.'
-            : 'Mock-only form — no data is sent anywhere. Submitting simulates the backend outcome based on the selected slot state.'
-        }
+        description="Enter your details to complete the reservation."
         style={{ marginBottom: 'var(--space-8)' }}
       />
 
@@ -110,7 +106,7 @@ export default function ReservationForm({ slot, formData, onChange, onSubmit, is
             value={formData.partySize}
             onChange={(e) => onChange('partySize', e.target.value)}
             options={PARTY_SIZE_OPTIONS}
-            helperText="Demo only — party size does not affect slot capacity semantics."
+            helperText="Party size is recorded with your reservation."
           />
 
           {/* Allow waitlist — native checkbox styled with design tokens */}
@@ -176,11 +172,7 @@ export default function ReservationForm({ slot, formData, onChange, onSubmit, is
             disabled={isSubmitting}
             style={{ width: '100%', opacity: isSubmitting ? 0.65 : 1 }}
           >
-            {isSubmitting
-              ? 'Submitting…'
-              : isLive
-                ? 'Reserve now'
-                : 'Simulate reservation'}
+            {isSubmitting ? 'Submitting…' : 'Request reservation'}
           </Button>
 
           <p
@@ -193,9 +185,7 @@ export default function ReservationForm({ slot, formData, onChange, onSubmit, is
               lineHeight: 1.5,
             }}
           >
-            {isLive
-              ? 'Calls POST /reservations · customer UUID generated client-side · name not sent to backend.'
-              : 'No API call is made. Result is determined by the selected slot’s display state.'}
+            This is a demo reservation — your details are not stored or transmitted.
           </p>
         </div>
       </form>

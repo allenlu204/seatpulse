@@ -22,7 +22,7 @@ export default function WaitlistHero() {
               margin: '0 0 var(--space-4)',
             }}
           >
-            Demo mode · Waitlist
+            Waitlist
           </p>
 
           <h1
@@ -38,7 +38,7 @@ export default function WaitlistHero() {
             Join the waitlist.
             <br />
             <span style={{ color: 'var(--waitlist-sunlight-gold)' }}>
-              Your position is held by the backend.
+              Your place is held until a seat opens.
             </span>
           </h1>
 
@@ -51,10 +51,8 @@ export default function WaitlistHero() {
               margin: '0 0 var(--space-8)',
             }}
           >
-            When a slot is full and waitlist is enabled, the backend places the request into a
-            FIFO queue. The oldest waitlisted entry is promoted automatically when a confirmed
-            reservation is cancelled. Demo mode: this flow uses mock data — no real waitlist
-            entry is created until API connection is enabled.
+            When a slot is full and waitlist is enabled, we'll hold your place in line.
+            If a confirmed guest cancels, you'll automatically move up to a confirmed seat.
           </p>
 
           <div
@@ -65,9 +63,9 @@ export default function WaitlistHero() {
             }}
           >
             {[
-              { label: 'Queue order', detail: 'FIFO — oldest entry first' },
-              { label: 'Promotion trigger', detail: 'confirmed reservation cancelled' },
-              { label: 'Invariant', detail: 'confirmed_count ≤ capacity always' },
+              { label: 'Queue order', detail: 'First in, first served' },
+              { label: 'Promotion', detail: 'Automatic when a seat opens' },
+              { label: 'Your position', detail: 'Held from the moment you join' },
             ].map(({ label, detail }) => (
               <div key={label}>
                 <p
@@ -85,7 +83,7 @@ export default function WaitlistHero() {
                 </p>
                 <p
                   style={{
-                    fontFamily: 'var(--font-mono)',
+                    fontFamily: 'var(--font-ui)',
                     fontSize: 'var(--text-xs)',
                     color: 'var(--color-text-secondary)',
                     margin: 0,
@@ -106,7 +104,7 @@ export default function WaitlistHero() {
               opacity: 0.7,
             }}
           >
-            See the full slot details and form below ↓
+            See the slot details and waitlist form below ↓
           </p>
         </div>
       </div>

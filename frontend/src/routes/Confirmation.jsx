@@ -7,7 +7,6 @@ import ReservationSummary from '../components/confirmation/ReservationSummary'
 import CustomerInfoPanel from '../components/confirmation/CustomerInfoPanel'
 import FinalConfirmPanel from '../components/confirmation/FinalConfirmPanel'
 import ConfirmationResult from '../components/confirmation/ConfirmationResult'
-import CancellationScenariosCard from '../components/confirmation/CancellationScenariosCard'
 
 export default function Confirmation() {
   const [scenario,   setScenario]   = useState('confirmed')
@@ -15,7 +14,7 @@ export default function Confirmation() {
   const [submitted,  setSubmitted]  = useState(false)
   const [errors,     setErrors]     = useState({})
 
-  // Derive restaurant + slot from the selected scenario
+  // Derive restaurant + slot from the selected example
   const detail     = SCENARIO_DETAIL[scenario]
   const restaurant = mockRestaurants.find((r) => r.id === detail.restaurantId)
   const slot       = mockSlots.find((s) => s.id === detail.slotId)
@@ -83,7 +82,6 @@ export default function Confirmation() {
         />
       )}
 
-      <CancellationScenariosCard />
     </>
   )
 }
