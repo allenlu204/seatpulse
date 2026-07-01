@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { API_MODE } from '../api/client'
 import { mockRestaurants } from '../data/mockRestaurants'
 import { mockSlots } from '../data/mockSlots'
 import { SCENARIO_DETAIL } from '../data/mockConfirmation'
@@ -7,8 +9,26 @@ import ReservationSummary from '../components/confirmation/ReservationSummary'
 import CustomerInfoPanel from '../components/confirmation/CustomerInfoPanel'
 import FinalConfirmPanel from '../components/confirmation/FinalConfirmPanel'
 import ConfirmationResult from '../components/confirmation/ConfirmationResult'
+import LiveReservationView from '../components/confirmation/LiveReservationView'
 
 export default function Confirmation() {
+  const [searchParams] = useSearchParams()
+  const token = searchParams.get('token')
+
+  // Live token path: render live reservation lookup instead of the sample experience
+  if (API_MODE === 'live' && token) {
+    return (
+      <>
+        <ConfirmationHero />
+        <section style={{ background: 'var(--color-bg)', paddingTop: 'var(--space-16)', paddingBottom: 'var(--space-16)' }}>
+          <div className="sp-container">
+            <LiveReservationView token={token} />
+          </div>
+        </section>
+      </>
+    )
+  }
+
   const [scenario,   setScenario]   = useState('confirmed')
   const [formData,   setFormData]   = useState({ name: '', email: '', phone: '' })
   const [submitted,  setSubmitted]  = useState(false)

@@ -259,7 +259,7 @@ export default function ConfirmationResult({
                 opacity: 0.75,
               }}
             >
-              This is a demo scenario — no real reservation was created.
+              This is a sample confirmation — details shown are for illustration only.
             </p>
 
             {/* Action row — all ghost, no second primary */}
@@ -271,7 +271,7 @@ export default function ConfirmationResult({
               }}
             >
               <Button variant="ghost" size="md" onClick={onReset} style={{ width: '100%' }}>
-                Try another scenario
+                Try another example
               </Button>
 
               <a

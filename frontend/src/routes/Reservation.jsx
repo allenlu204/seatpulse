@@ -1,31 +1,59 @@
-import { useState } from 'react'
-import { mockRestaurants }    from '../data/mockRestaurants'
-import { mockSlots }          from '../data/mockSlots'
-import { API_MODE }           from '../api/client'
-import { createReservation }  from '../api/reservations'
-import ReservationHero        from '../components/reservation/ReservationHero'
-import RestaurantSelector     from '../components/reservation/RestaurantSelector'
-import SlotSelector           from '../components/reservation/SlotSelector'
-import ReservationForm        from '../components/reservation/ReservationForm'
-import ReservationResultPanel from '../components/reservation/ReservationResultPanel'
+import { useState, useEffect } from 'react'
+import { API_MODE }              from '../api/client'
+import { listRestaurants, listSlotsByRestaurant } from '../api/restaurants'
+import { createReservation }     from '../api/reservations'
+import ReservationHero           from '../components/reservation/ReservationHero'
+import RestaurantSelector        from '../components/reservation/RestaurantSelector'
+import SlotSelector              from '../components/reservation/SlotSelector'
+import ReservationForm           from '../components/reservation/ReservationForm'
+import ReservationResultPanel    from '../components/reservation/ReservationResultPanel'
 
 const isLive = API_MODE === 'live'
 
 export default function Reservation() {
+  const [restaurants, setRestaurants]           = useState([])
+  const [restaurantsLoading, setRestaurantsLoading] = useState(true)
+  const [slots, setSlots]                       = useState([])
+  const [slotsLoading, setSlotsLoading]         = useState(false)
   const [selectedRestaurantId, setSelectedRestaurantId] = useState(null)
-  const [selectedSlotId, setSelectedSlotId]             = useState(null)
+  const [selectedSlotId, setSelectedSlotId]     = useState(null)
   const [formData, setFormData] = useState({
     name: '',
     partySize: '2',
     allowWaitlist: false,
   })
-  const [result, setResult]             = useState(null)  // outcome string
-  const [liveData, setLiveData]         = useState(null)  // { reservation, isReplay, errorDetail }
+  const [result, setResult]             = useState(null)
+  const [liveData, setLiveData]         = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const selectedRestaurant = mockRestaurants.find((r) => r.id === selectedRestaurantId) ?? null
-  const selectedSlot       = mockSlots.find((s) => s.id === selectedSlotId) ?? null
-  const restaurantSlots    = mockSlots.filter((s) => s.restaurantId === selectedRestaurantId)
+  // Load restaurants on mount
+  useEffect(() => {
+    let cancelled = false
+    setRestaurantsLoading(true)
+    listRestaurants()
+      .then((data) => { if (!cancelled) setRestaurants(data) })
+      .catch(() => { if (!cancelled) setRestaurants([]) })
+      .finally(() => { if (!cancelled) setRestaurantsLoading(false) })
+    return () => { cancelled = true }
+  }, [])
+
+  // Load slots when restaurant selection changes
+  useEffect(() => {
+    if (!selectedRestaurantId) {
+      setSlots([])
+      return
+    }
+    let cancelled = false
+    setSlotsLoading(true)
+    listSlotsByRestaurant(selectedRestaurantId)
+      .then((data) => { if (!cancelled) setSlots(data) })
+      .catch(() => { if (!cancelled) setSlots([]) })
+      .finally(() => { if (!cancelled) setSlotsLoading(false) })
+    return () => { cancelled = true }
+  }, [selectedRestaurantId])
+
+  const selectedRestaurant = restaurants.find((r) => r.id === selectedRestaurantId) ?? null
+  const selectedSlot       = slots.find((s) => s.id === selectedSlotId) ?? null
 
   function handleSelectRestaurant(id) {
     setSelectedRestaurantId(id)
@@ -60,6 +88,7 @@ export default function Reservation() {
       setLiveData({
         outcome: 'error',
         reservation: null,
+        publicLookupToken: null,
         isReplay: false,
         errorDetail: unexpectedError.message,
       })
@@ -83,28 +112,40 @@ export default function Reservation() {
       {/* ── Step 1: Restaurant selector ── */}
       <section style={sectionMuted}>
         <div className="sp-container">
-          <RestaurantSelector
-            restaurants={mockRestaurants}
-            selectedId={selectedRestaurantId}
-            onSelect={handleSelectRestaurant}
-          />
+          {restaurantsLoading ? (
+            <p style={{ fontFamily: 'var(--font-ui)', color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)' }}>
+              Loading venues…
+            </p>
+          ) : (
+            <RestaurantSelector
+              restaurants={restaurants}
+              selectedId={selectedRestaurantId}
+              onSelect={handleSelectRestaurant}
+            />
+          )}
         </div>
       </section>
 
-      {/* ── Step 2: Slot selector (mounts when restaurant is chosen) ── */}
+      {/* ── Step 2: Slot selector ── */}
       {selectedRestaurantId && (
         <section style={sectionLight}>
           <div className="sp-container">
-            <SlotSelector
-              slots={restaurantSlots}
-              selectedSlotId={selectedSlotId}
-              onSelect={handleSelectSlot}
-            />
+            {slotsLoading ? (
+              <p style={{ fontFamily: 'var(--font-ui)', color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)' }}>
+                Loading available times…
+              </p>
+            ) : (
+              <SlotSelector
+                slots={slots}
+                selectedSlotId={selectedSlotId}
+                onSelect={handleSelectSlot}
+              />
+            )}
           </div>
         </section>
       )}
 
-      {/* ── Step 3: Form (mounts when slot is chosen; unmounts when result is shown) ── */}
+      {/* ── Step 3: Form ── */}
       {selectedSlotId && !result && (
         <section style={sectionMuted}>
           <div className="sp-container">
@@ -120,7 +161,7 @@ export default function Reservation() {
         </section>
       )}
 
-      {/* ── Result panel (replaces form after submit) ── */}
+      {/* ── Result panel ── */}
       {result && (
         <section style={sectionLight}>
           <div className="sp-container">

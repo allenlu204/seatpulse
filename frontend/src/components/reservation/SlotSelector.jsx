@@ -3,6 +3,8 @@ import { Card, CapacityMeter, StatusBadge, SectionHeader } from '../ui'
 /**
  * Inline token-based labels for states that don't have a matching StatusBadge status.
  * StatusBadge is only used for slot_full and waitlist_full.
+ * live_unknown: backend does not expose confirmed_count — availability is
+ * determined at reservation create time.
  */
 const INLINE_LABEL = {
   available: {
@@ -16,6 +18,12 @@ const INLINE_LABEL = {
     color: 'var(--color-warning)',
     bg: 'var(--color-warning-bg)',
     border: 'var(--badge-waitlisted-border)',
+  },
+  live_unknown: {
+    text: 'Availability checked at booking',
+    color: 'var(--color-text-secondary)',
+    bg: 'var(--color-bg-muted)',
+    border: 'var(--color-border)',
   },
 }
 
@@ -140,44 +148,58 @@ export default function SlotSelector({ slots, selectedSlotId, onSelect }) {
                     )}
                   </div>
 
-                  {/* ── Confirmed capacity meter (confirmedCount / capacity only) ── */}
-                  <CapacityMeter
-                    capacity={slot.capacity}
-                    confirmedCount={slot.confirmedCount}
-                    showRatio
-                  />
+                  {/* ── Capacity / availability info ── */}
+                  {slot.displayState === 'live_unknown' ? (
+                    <p
+                      style={{
+                        fontFamily: 'var(--font-ui)',
+                        fontSize: 'var(--text-xs)',
+                        color: 'var(--color-text-secondary)',
+                        margin: 0,
+                      }}
+                    >
+                      Capacity: {slot.capacity} seats
+                    </p>
+                  ) : (
+                    <>
+                      <CapacityMeter
+                        capacity={slot.capacity}
+                        confirmedCount={slot.confirmedCount}
+                        showRatio
+                      />
 
-                  {/* ── Waitlist info — displayed separately, never counted toward capacity ── */}
-                  <div
-                    style={{
-                      paddingTop: 'var(--space-3)',
-                      borderTop: '1px solid var(--color-border)',
-                    }}
-                  >
-                    {slot.waitlistCapacity > 0 ? (
-                      <p
+                      <div
                         style={{
-                          fontFamily: 'var(--font-ui)',
-                          fontSize: 'var(--text-xs)',
-                          color: 'var(--color-text-secondary)',
-                          margin: 0,
+                          paddingTop: 'var(--space-3)',
+                          borderTop: '1px solid var(--color-border)',
                         }}
                       >
-                        Waitlist: {slot.waitlistedCount} / {slot.waitlistCapacity} entries
-                      </p>
-                    ) : (
-                      <p
-                        style={{
-                          fontFamily: 'var(--font-ui)',
-                          fontSize: 'var(--text-xs)',
-                          color: 'var(--color-text-secondary)',
-                          margin: 0,
-                        }}
-                      >
-                        No waitlist for this slot
-                      </p>
-                    )}
-                  </div>
+                        {slot.waitlistCapacity > 0 ? (
+                          <p
+                            style={{
+                              fontFamily: 'var(--font-ui)',
+                              fontSize: 'var(--text-xs)',
+                              color: 'var(--color-text-secondary)',
+                              margin: 0,
+                            }}
+                          >
+                            Waitlist: {slot.waitlistedCount} / {slot.waitlistCapacity} entries
+                          </p>
+                        ) : (
+                          <p
+                            style={{
+                              fontFamily: 'var(--font-ui)',
+                              fontSize: 'var(--text-xs)',
+                              color: 'var(--color-text-secondary)',
+                              margin: 0,
+                            }}
+                          >
+                            No waitlist for this slot
+                          </p>
+                        )}
+                      </div>
+                    </>
+                  )}
 
                   {/* ── Selected indicator ── */}
                   {isSelected && (

@@ -55,9 +55,13 @@ export default function ReservationForm({ slot, formData, onChange, onSubmit, is
         {[
           { label: 'Slot', value: slot.timeLabel },
           { label: 'Service', value: slot.serviceLabel },
-          { label: 'Confirmed', value: `${slot.confirmedCount} / ${slot.capacity}` },
-          { label: 'Slot state', value: slot.displayState.replace(/_/g, ' ') },
-        ].map(({ label, value }) => (
+          slot.confirmedCount != null
+            ? { label: 'Confirmed', value: `${slot.confirmedCount} / ${slot.capacity}` }
+            : { label: 'Capacity', value: `${slot.capacity} seats` },
+          slot.displayState !== 'live_unknown'
+            ? { label: 'Availability', value: slot.displayState.replace(/_/g, ' ') }
+            : null,
+        ].filter(Boolean).map(({ label, value }) => (
           <div key={label}>
             <p
               style={{
@@ -175,18 +179,20 @@ export default function ReservationForm({ slot, formData, onChange, onSubmit, is
             {isSubmitting ? 'Submitting…' : 'Request reservation'}
           </Button>
 
-          <p
-            style={{
-              fontFamily: 'var(--font-ui)',
-              fontSize: 'var(--text-xs)',
-              color: 'var(--color-text-secondary)',
-              margin: 0,
-              textAlign: 'center',
-              lineHeight: 1.5,
-            }}
-          >
-            This is a demo reservation — your details are not stored or transmitted.
-          </p>
+          {!isLive && (
+            <p
+              style={{
+                fontFamily: 'var(--font-ui)',
+                fontSize: 'var(--text-xs)',
+                color: 'var(--color-text-secondary)',
+                margin: 0,
+                textAlign: 'center',
+                lineHeight: 1.5,
+              }}
+            >
+              This is a sample reservation — no booking is made.
+            </p>
+          )}
         </div>
       </form>
     </div>

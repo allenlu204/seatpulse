@@ -1,36 +1,26 @@
 /**
  * Reservation adapter.
  *
- * simulateReservationOutcome() mirrors the backend logic in
- * app/services/reservation.py — the mapping is intentional:
+ * createReservation(input)
+ *   Mock mode: simulates outcome from slot.displayState.
+ *   Live mode: POST /reservations. Returns publicLookupToken for confirmation routing.
  *
- *   available               → confirmed
- *   full_no_waitlist        → slot_full  (allow_waitlist ignored)
- *   waitlist_full           → waitlist_full
- *   full_waitlist_available + allow_waitlist=true  → waitlisted
- *   full_waitlist_available + allow_waitlist=false → slot_full
+ * lookupReservationByToken(token)
+ *   Live mode: GET /reservation-lookup/{token}
+ *   Returns { found, reservation, errorDetail, statusCode }
  *
- * createReservation(input) is the primary entry point.
- *   Mock mode: calls simulateReservationOutcome, returns { outcome, ... } synchronously.
- *   Live mode: POSTs to /reservations, maps status codes to the same outcome shape.
+ * cancelReservationByToken(token)
+ *   Live mode: POST /reservation-lookup/{token}/cancel
+ *   Returns { cancelled, reservation, errorDetail, statusCode }
  *
- * Return shape:
- *   {
- *     outcome:      'confirmed'|'waitlisted'|'slot_full'|'waitlist_full'|'error',
- *     reservation:  ReservationRead | null   (live mode only, null in mock mode),
- *     isReplay:     boolean                  (true if HTTP 200 idempotency replay),
- *     errorDetail:  string | null            (machine-readable error key on failure),
- *   }
+ * cancelReservation(input)
+ *   Legacy: uses POST /reservations/{id}/cancel (still works; used by Reservation result panel).
+ *   Mock mode: simulates cancel outcome.
  *
- * Status semantics (must not be violated):
+ * Status semantics:
  *   confirmed, waitlisted, cancelled — persisted reservation statuses
  *   slot_full, waitlist_full         — API creation outcome codes (not persisted statuses)
- *   idempotency_replay               — signaled by HTTP 200 vs 201, NOT a status field
- *
- * Known integration gap (documented in apiContractNotes.js):
- *   In live mode, slot.id is a mock slug (e.g. 'ct-lunch-sat'), not a backend UUID.
- *   Pydantic will reject this with HTTP 422 until real slot UUIDs are available.
- *   Full live slot integration is blocked until SlotRead exposes confirmed_count.
+ *   Idempotency replay is signaled by HTTP 200 vs 201, never shown as a status field.
  */
 
 import { API_MODE, assertMockMode, apiFetch } from './client'
@@ -41,54 +31,64 @@ import {
   DEMO_RESTAURANT_ID,
 }                                              from '../data/mockWaitlistQueue'
 
-/**
- * Pure simulation of the reservation creation outcome for a given slot.
- * Moved here from Reservation.jsx to centralise the mapping logic.
- *
- * @param {object} slot - slot object from mockSlots
- * @param {boolean} allowWaitlist - whether the guest checked "join waitlist if full"
- * @returns {'confirmed'|'waitlisted'|'slot_full'|'waitlist_full'}
- */
+// ── Guest customer UUID ────────────────────────────────────────────────────
+// Stable per browser session; makes duplicate-active checks meaningful
+// without adding login/auth. Never shown as a product-facing feature.
+
+function _getOrCreateGuestCustomerId() {
+  const KEY = 'seatpulse_guest_customer_id'
+  let id = sessionStorage.getItem(KEY)
+  if (!id) {
+    id = crypto.randomUUID()
+    sessionStorage.setItem(KEY, id)
+  }
+  return id
+}
+
+// ── Simulation (mock mode only) ────────────────────────────────────────────
+
 export function simulateReservationOutcome(slot, allowWaitlist) {
   if (slot.displayState === 'available')        return 'confirmed'
   if (slot.displayState === 'full_no_waitlist') return 'slot_full'
   if (slot.displayState === 'waitlist_full')    return 'waitlist_full'
-  // full_waitlist_available
   return allowWaitlist ? 'waitlisted' : 'slot_full'
 }
 
+// ── createReservation ──────────────────────────────────────────────────────
+
 /**
- * Creates a reservation.
- *
- * In mock mode: returns a simulated outcome immediately (no network call).
- * In live mode: POSTs to POST /reservations with the schema-correct request body.
- *
  * @param {{
- *   slot:         object,   // mock slot object (required for displayState in mock mode)
- *   slotId:       string,   // slot ID sent as slot_id (should be backend UUID in live mode)
+ *   slot:         object,
+ *   slotId:       string,
  *   allowWaitlist: boolean,
  * }} input
  * @returns {Promise<{
- *   outcome:     'confirmed'|'waitlisted'|'slot_full'|'waitlist_full'|'error',
- *   reservation: object | null,
- *   isReplay:    boolean,
- *   errorDetail: string | null,
+ *   outcome:          'confirmed'|'waitlisted'|'slot_full'|'waitlist_full'|'error',
+ *   reservation:      object | null,
+ *   publicLookupToken: string | null,
+ *   isReplay:         boolean,
+ *   errorDetail:      string | null,
+ *   statusCode:       number | null,
  * }>}
  */
 export async function createReservation(input) {
   // ── Mock mode ────────────────────────────────────────────────────────────
   if (API_MODE === 'mock') {
     const outcome = simulateReservationOutcome(input.slot, input.allowWaitlist)
-    return { outcome, reservation: null, isReplay: false, errorDetail: null }
+    return {
+      outcome,
+      reservation:       null,
+      publicLookupToken: null,
+      isReplay:          false,
+      errorDetail:       null,
+      statusCode:        null,
+    }
   }
 
   // ── Live mode ─────────────────────────────────────────────────────────────
-  // ReservationCreate schema: { slot_id, customer_id, idempotency_key, allow_waitlist }
-  // customer_id is a client-side UUID — no auth/login system exists.
-  // partySize, name, email, phone are NOT sent — they are not in the backend schema.
   const requestBody = {
-    slot_id:         input.slotId ?? input.slot.id,
-    customer_id:     crypto.randomUUID(),
+    slot_id:         input.slotId ?? input.slot?.id,
+    customer_id:     _getOrCreateGuestCustomerId(),
     idempotency_key: crypto.randomUUID(),
     allow_waitlist:  Boolean(input.allowWaitlist),
   }
@@ -101,82 +101,124 @@ export async function createReservation(input) {
     })
   } catch (networkError) {
     return {
-      outcome: 'error',
-      reservation: null,
-      isReplay: false,
-      errorDetail: networkError.message,
+      outcome: 'error', reservation: null, publicLookupToken: null,
+      isReplay: false, errorDetail: networkError.message, statusCode: null,
     }
   }
 
   const { status, body } = response
 
-  // 201 new reservation | 200 idempotency replay
-  // reservation.status from the backend is 'confirmed' or 'waitlisted'
   if (status === 201 || status === 200) {
     return {
-      outcome:     body?.status ?? 'confirmed',
-      reservation: body,
-      isReplay:    status === 200,
-      errorDetail: null,
+      outcome:           body?.status ?? 'confirmed',
+      reservation:       body,
+      publicLookupToken: body?.public_lookup_token ?? null,
+      isReplay:          status === 200,
+      errorDetail:       null,
+      statusCode:        status,
     }
   }
 
-  // 409 conflict — slot_full, waitlist_full, duplicate, key conflict
   if (status === 409) {
     const detail = body?.detail ?? 'conflict'
-    if (detail === 'slot_full' || detail === 'waitlist_full') {
-      return { outcome: detail, reservation: null, isReplay: false, errorDetail: detail }
+    if (detail === 'slot_full') {
+      return { outcome: 'slot_full', reservation: null, publicLookupToken: null, isReplay: false, errorDetail: null, statusCode: status }
     }
-    // duplicate_active_reservation | idempotency_key_conflict | other
-    return { outcome: 'error', reservation: null, isReplay: false, errorDetail: detail }
+    if (detail === 'waitlist_full') {
+      return { outcome: 'waitlist_full', reservation: null, publicLookupToken: null, isReplay: false, errorDetail: null, statusCode: status }
+    }
+    if (detail === 'duplicate_active_reservation') {
+      return { outcome: 'error', reservation: null, publicLookupToken: null, isReplay: false, errorDetail: 'You already have an active reservation for this time.', statusCode: status }
+    }
+    if (detail === 'idempotency_key_conflict') {
+      return { outcome: 'error', reservation: null, publicLookupToken: null, isReplay: false, errorDetail: 'This request could not be matched to the selected time. Please try again.', statusCode: status }
+    }
+    return { outcome: 'error', reservation: null, publicLookupToken: null, isReplay: false, errorDetail: 'A conflict prevented this reservation. Please try again.', statusCode: status }
   }
 
-  // 404 slot not found
   if (status === 404) {
-    return { outcome: 'error', reservation: null, isReplay: false, errorDetail: 'slot_not_found' }
+    return { outcome: 'error', reservation: null, publicLookupToken: null, isReplay: false, errorDetail: 'This reservation time is no longer available.', statusCode: status }
   }
 
-  // 422 Unprocessable Entity — Pydantic validation error.
-  // Happens when mock slug IDs are sent as UUIDs (known gap; see module docstring).
   if (status === 422) {
-    const firstError = body?.detail?.[0]?.msg ?? 'validation_error'
-    return { outcome: 'error', reservation: null, isReplay: false, errorDetail: `validation_error: ${firstError}` }
+    return { outcome: 'error', reservation: null, publicLookupToken: null, isReplay: false, errorDetail: 'Please review your reservation details.', statusCode: status }
   }
 
-  // Unexpected status
-  return {
-    outcome: 'error',
-    reservation: null,
-    isReplay: false,
-    errorDetail: `server_error_${status}`,
-  }
+  return { outcome: 'error', reservation: null, publicLookupToken: null, isReplay: false, errorDetail: 'Something went wrong. Please try again.', statusCode: status }
 }
 
+// ── Token-based lookup ─────────────────────────────────────────────────────
+
 /**
- * Cancels a reservation.
- *
- * In mock mode: simulates the cancel outcome based on `currentStatus` and `hasWaitlistEntries`.
- * In live mode: calls POST /reservations/{reservationId}/cancel (no request body).
- *
- * Semantic rules enforced here:
- *   - Cancelling confirmed may promote the oldest waitlisted entry (FIFO, backend-atomically).
- *   - Cancelling waitlisted does NOT trigger promotion — waitlisted entries never held confirmed capacity.
- *   - Backend cancel endpoint returns only the cancelled reservation, NOT the promoted entry.
- *   - Live mode sets promotion.occurred = 'unknown' for confirmed cancel (conservative).
- *
+ * @param {string} publicLookupToken
+ * @returns {Promise<{
+ *   found:       boolean,
+ *   reservation: object | null,
+ *   errorDetail: string | null,
+ *   statusCode:  number | null,
+ * }>}
+ */
+export async function lookupReservationByToken(publicLookupToken) {
+  let response
+  try {
+    response = await apiFetch(`/reservation-lookup/${encodeURIComponent(publicLookupToken)}`)
+  } catch (networkError) {
+    return { found: false, reservation: null, errorDetail: networkError.message, statusCode: null }
+  }
+
+  const { status, body } = response
+
+  if (status === 200) {
+    return { found: true, reservation: body, errorDetail: null, statusCode: 200 }
+  }
+  if (status === 404) {
+    return { found: false, reservation: null, errorDetail: 'not_found', statusCode: 404 }
+  }
+  return { found: false, reservation: null, errorDetail: `server_error_${status}`, statusCode: status }
+}
+
+// ── Token-based cancel ─────────────────────────────────────────────────────
+
+/**
+ * @param {string} publicLookupToken
+ * @returns {Promise<{
+ *   cancelled:   boolean,
+ *   reservation: object | null,
+ *   errorDetail: string | null,
+ *   statusCode:  number | null,
+ * }>}
+ */
+export async function cancelReservationByToken(publicLookupToken) {
+  let response
+  try {
+    response = await apiFetch(
+      `/reservation-lookup/${encodeURIComponent(publicLookupToken)}/cancel`,
+      { method: 'POST' }
+    )
+  } catch (networkError) {
+    return { cancelled: false, reservation: null, errorDetail: networkError.message, statusCode: null }
+  }
+
+  const { status, body } = response
+
+  if (status === 200) {
+    return { cancelled: true, reservation: body, errorDetail: null, statusCode: 200 }
+  }
+  if (status === 404) {
+    return { cancelled: false, reservation: null, errorDetail: 'not_found', statusCode: 404 }
+  }
+  return { cancelled: false, reservation: null, errorDetail: `server_error_${status}`, statusCode: status }
+}
+
+// ── Legacy cancel (by reservation ID) ─────────────────────────────────────
+// Still used by the Reservation page result panel.
+
+/**
  * @param {{
  *   reservationId: string,
  *   currentStatus?: 'confirmed' | 'waitlisted' | 'cancelled',
  *   hasWaitlistEntries?: boolean,
  * }} input
- * @returns {Promise<{
- *   outcome: 'cancelled' | 'already_cancelled' | 'reservation_not_found' | 'error',
- *   reservation: object | null,
- *   promotion: { occurred: boolean | 'unknown', promotedEntry: object | null, explanation: string },
- *   errorDetail: string | null,
- *   httpStatus: number | null,
- *   isLive: boolean,
- * }>}
  */
 export async function cancelReservation(input) {
   const {
@@ -194,7 +236,7 @@ export async function cancelReservation(input) {
         promotion: {
           occurred: false,
           promotedEntry: null,
-          explanation: 'Reservation was already cancelled. The backend returns this record unchanged (idempotent cancel). No capacity was re-released and no promotion occurred.',
+          explanation: 'This reservation was already cancelled.',
         },
         errorDetail: null,
         httpStatus: 200,
@@ -209,7 +251,7 @@ export async function cancelReservation(input) {
         promotion: {
           occurred: false,
           promotedEntry: null,
-          explanation: 'Cancelling a waitlisted reservation does not trigger promotion. Waitlisted entries never held confirmed capacity — the confirmed count for this slot is unchanged. The DB invariant confirmed_count ≤ capacity is preserved.',
+          explanation: 'You have been removed from the waitlist.',
         },
         errorDetail: null,
         httpStatus: 200,
@@ -226,7 +268,9 @@ export async function cancelReservation(input) {
         promotion: {
           occurred: true,
           promotedEntry: oldest ?? null,
-          explanation: `Confirmed cancellation released one confirmed seat. The backend atomically promoted the oldest waitlisted entry (${oldest?.displayName ?? 'position 1'}) to confirmed — ORDER BY created_at ASC, id ASC. The DB invariant confirmed_count ≤ capacity is preserved.`,
+          explanation: oldest
+            ? `Your reservation has been cancelled. ${oldest.displayName} has been moved up from the waitlist.`
+            : 'Your reservation has been cancelled. The next guest on the waitlist has been moved up automatically.',
         },
         errorDetail: null,
         httpStatus: 200,
@@ -240,7 +284,7 @@ export async function cancelReservation(input) {
       promotion: {
         occurred: false,
         promotedEntry: null,
-        explanation: 'Confirmed cancellation released one confirmed seat. No waitlisted entries were available for this slot, so no promotion occurred. Confirmed count decremented.',
+        explanation: 'Your reservation has been cancelled.',
       },
       errorDetail: null,
       httpStatus: 200,
@@ -249,13 +293,12 @@ export async function cancelReservation(input) {
   }
 
   // ── Live mode ─────────────────────────────────────────────────────────────
-  // Requires a concrete reservation UUID — do not guess or fabricate an id.
   if (!reservationId) {
     return {
       outcome: 'error',
       reservation: null,
       promotion: { occurred: false, promotedEntry: null, explanation: '' },
-      errorDetail: 'no_reservation_id: live cancel requires a UUID from a successful create response',
+      errorDetail: 'no_reservation_id',
       httpStatus: null,
       isLive: true,
     }
@@ -263,10 +306,7 @@ export async function cancelReservation(input) {
 
   let response
   try {
-    response = await apiFetch(`/reservations/${reservationId}/cancel`, {
-      method: 'POST',
-      // No request body — backend expects none for this endpoint
-    })
+    response = await apiFetch(`/reservations/${reservationId}/cancel`, { method: 'POST' })
   } catch (networkError) {
     return {
       outcome: 'error',
@@ -281,24 +321,17 @@ export async function cancelReservation(input) {
   const { status, body } = response
 
   if (status === 200) {
-    // Determine whether promotion may have occurred.
-    // The cancel endpoint returns ONLY the cancelled reservation — promoted entry is NOT returned.
-    // Conservative: if the original status was confirmed, promotion is 'unknown'.
     const wasConfirmed = currentStatus === 'confirmed'
     const alreadyCancelled = currentStatus === 'cancelled'
-
-    const promotionOccurred = wasConfirmed ? 'unknown' : false
-    const promotionExplanation = wasConfirmed
-      ? 'If a waitlisted reservation was available, the backend may have promoted the oldest waitlisted entry atomically. The current API returns only the cancelled reservation — promoted reservation lookup requires GET /reservations/{id} which does not yet exist.'
-      : 'Waitlisted cancellation does not trigger promotion. Waitlisted entries never held confirmed capacity.'
-
     return {
       outcome: alreadyCancelled ? 'already_cancelled' : 'cancelled',
       reservation: body,
       promotion: {
-        occurred: promotionOccurred,
+        occurred: wasConfirmed ? 'unknown' : false,
         promotedEntry: null,
-        explanation: promotionExplanation,
+        explanation: wasConfirmed
+          ? 'If another guest is waiting, the next eligible reservation may be moved forward automatically.'
+          : 'You have been removed from the waitlist.',
       },
       errorDetail: null,
       httpStatus: 200,
@@ -327,24 +360,17 @@ export async function cancelReservation(input) {
   }
 }
 
-/**
- * Returns the confirmation scenario detail for the given scenario id.
- * Scenarios: confirmed | waitlisted | slot_full | waitlist_full
- */
+// ── Mock-only helpers ──────────────────────────────────────────────────────
+
 export function getConfirmationScenario(scenarioId) {
   assertMockMode()
   return SCENARIO_DETAIL[scenarioId] ?? null
 }
 
-/**
- * Returns the mock waitlist queue for the given slot.
- * Only the demo slot (ct-lunch-sat) has a pre-seeded queue.
- */
 export function listWaitlistQueue(slotId) {
   assertMockMode()
   if (slotId !== DEMO_SLOT_ID) return []
   return mockWaitlistQueue
 }
 
-// Re-export constants so callers do not need to import from two places
 export { SCENARIO_OPTIONS, DEMO_SLOT_ID, DEMO_RESTAURANT_ID }

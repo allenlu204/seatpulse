@@ -11,7 +11,7 @@ export default function SlotFullPanel({ restaurant, slot }) {
     >
       <div className="sp-container">
         <SectionHeader
-          eyebrow="Demo scenario"
+          eyebrow="Slot full"
           title="This slot is full"
           description="This slot has no confirmed seats remaining. Join the waitlist below to hold your place — you'll move up if a seat becomes available."
           style={{ marginBottom: 'var(--space-10)' }}

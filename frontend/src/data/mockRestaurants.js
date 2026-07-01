@@ -2,9 +2,9 @@ export const mockRestaurants = [
   {
     id: 'glasshouse-bistro',
     name: 'Glasshouse Bistro',
-    concept: 'Balanced capacity demo',
+    concept: 'Garden dining',
     description:
-      'Demo scenario: 14 of 20 seats confirmed. This slot exercises the normal reservation path — slot lock acquired, confirmed count checked, insert succeeds without contention.',
+      'Contemporary cuisine with garden views. Multiple time slots available throughout the week, with indoor and terrace seating.',
     slotLabel: 'Dinner slot · Tonight',
     capacity: 20,
     confirmedCount: 14,
@@ -17,9 +17,9 @@ export const mockRestaurants = [
   {
     id: 'courtyard-table',
     name: 'Courtyard Table',
-    concept: 'Full slot · waitlist demo',
+    concept: 'Terrace dining',
     description:
-      'Demo scenario: slot at full capacity (16 / 16 confirmed). Attempting a reservation here demonstrates the waitlist path — FIFO queue entry, waitlisted status, and promotion on cancellation.',
+      'Seasonal menus served on a sheltered terrace. Lunch and dinner seatings available, with a waitlist for popular times.',
     slotLabel: 'Lunch slot · Sat',
     capacity: 16,
     confirmedCount: 16,
@@ -32,9 +32,9 @@ export const mockRestaurants = [
   {
     id: 'terrace-room',
     name: 'Terrace Room',
-    concept: 'Near-full slot demo',
+    concept: 'Open air dining',
     description:
-      'Demo scenario: 9 of 12 seats confirmed, 3 remaining. This slot shows the anti-oversell transaction under light pressure — lock, count verification, and insert complete within the confirmed limit.',
+      'Open-air seating with natural light throughout the day. Saturday and Sunday dinner reservations available for small parties.',
     slotLabel: 'Dinner slot · Sun',
     capacity: 12,
     confirmedCount: 9,

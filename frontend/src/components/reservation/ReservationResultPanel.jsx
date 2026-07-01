@@ -23,25 +23,25 @@ const RESULT_CONFIG = {
     badgeStatus: 'waitlisted',
   },
   slot_full: {
-    headline: 'Slot is full.',
+    headline: 'No availability.',
     description:
-      'No seats are available and the waitlist is not enabled for this slot. No reservation was created.',
+      'No seats are available for this time.',
     mockDescription:
       'No seats are available. To join the waitlist, select a slot with waitlist availability and enable "Join waitlist if slot is full" before submitting.',
     badgeStatus: 'slot_full',
   },
   waitlist_full: {
-    headline: 'Slot and waitlist are both full.',
+    headline: 'No availability.',
     description:
-      'This slot has reached both its seat capacity and its waitlist limit. No reservation was created.',
+      'The waitlist is full for this time.',
     mockDescription:
       'This slot has reached both its seat capacity and its waitlist limit. No further entries are accepted until a confirmed reservation is cancelled.',
     badgeStatus: 'waitlist_full',
   },
   error: {
-    headline: 'Submission failed.',
+    headline: 'Reservation could not be completed.',
     description:
-      'The reservation could not be processed. See the error detail below.',
+      'Please try again or select a different time.',
     mockDescription:
       'An unexpected error occurred.',
     badgeStatus: null,
@@ -164,7 +164,7 @@ export default function ReservationResultPanel({
     { label: 'Restaurant',       value: restaurant?.name ?? '—' },
     { label: 'Slot',             value: slot?.timeLabel ?? '—' },
     { label: 'Service',          value: slot?.serviceLabel ?? '—' },
-    { label: 'Slot state',       value: slot?.displayState.replace(/_/g, ' ') ?? '—' },
+    slot?.displayState && slot.displayState !== 'live_unknown' && { label: 'Slot state', value: slot.displayState.replace(/_/g, ' ') },
     { label: 'Waitlist enabled', value: formData.allowWaitlist ? 'Yes' : 'No' },
     { label: 'Outcome',          value: result.replace(/_/g, ' ') },
     isLive && reservation?.id && { label: 'Reservation ID', value: reservation.id },
@@ -218,13 +218,17 @@ export default function ReservationResultPanel({
         </div>
       )}
 
-      {/* Error detail callout — live only */}
+      {/* Error message — live only */}
       {isLive && errorDetail && result === 'error' && (
-        <div style={{ marginBottom: 'var(--space-6)' }}>
-          <MonoCallout>
-            <strong>Error detail:</strong> {errorDetail}
-          </MonoCallout>
-        </div>
+        <p style={{
+          fontFamily: 'var(--font-ui)',
+          fontSize: 'var(--text-sm)',
+          color: 'var(--color-text-secondary)',
+          lineHeight: 1.65,
+          margin: '0 0 var(--space-6)',
+        }}>
+          {errorDetail}
+        </p>
       )}
 
 
@@ -356,10 +360,8 @@ export default function ReservationResultPanel({
                 }}
               >
                 {cancelResult.promotion.occurred === true
-                  ? 'Waitlist promotion — confirmed'
-                  : cancelResult.promotion.occurred === 'unknown'
-                    ? 'Waitlist promotion — status unknown'
-                    : 'Waitlist promotion — not triggered'}
+                  ? 'Waitlist update'
+                  : 'Cancellation complete'}
               </p>
 
               <p
@@ -376,20 +378,16 @@ export default function ReservationResultPanel({
 
               {/* Promoted entry detail (mock only, when known) */}
               {cancelResult.promotion.occurred === true && cancelResult.promotion.promotedEntry && (
-                <div
+                <p
                   style={{
-                    fontFamily: 'var(--font-mono)',
+                    fontFamily: 'var(--font-ui)',
                     fontSize: 'var(--text-xs)',
                     color: 'var(--color-text-secondary)',
-                    background: 'var(--color-bg-muted)',
-                    border: '1px solid var(--color-border)',
-                    borderRadius: 'var(--radius-sm)',
-                    padding: 'var(--space-2) var(--space-3)',
+                    margin: 0,
                   }}
                 >
-                  Promoted: {cancelResult.promotion.promotedEntry.displayName} (position {cancelResult.promotion.promotedEntry.position})
-                  &rarr; status: confirmed
-                </div>
+                  {cancelResult.promotion.promotedEntry.displayName} has been moved up from the waitlist.
+                </p>
               )}
 
             </div>
@@ -409,6 +407,33 @@ export default function ReservationResultPanel({
             </MonoCallout>
           )}
         </div>
+      )}
+
+      {/* View reservation link — live mode only, when token is available */}
+      {isLive && liveData?.publicLookupToken && (result === 'confirmed' || result === 'waitlisted') && !cancelResult && (
+        <a
+          href={`/confirmation?token=${encodeURIComponent(liveData.publicLookupToken)}`}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: '100%',
+            height: 'var(--button-height)',
+            padding: '0 var(--space-6)',
+            fontFamily: 'var(--font-ui)',
+            fontSize: 'var(--text-base)',
+            fontWeight: 600,
+            color: 'var(--color-surface)',
+            background: 'var(--color-primary)',
+            border: 'none',
+            borderRadius: 'var(--radius-md)',
+            textDecoration: 'none',
+            boxSizing: 'border-box',
+            marginBottom: 'var(--space-3)',
+          }}
+        >
+          Review reservation
+        </a>
       )}
 
       <Button variant="ghost" size="md" onClick={onReset} style={{ width: '100%' }}>
