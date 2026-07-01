@@ -28,11 +28,11 @@ export default function ReservationSummary({
         <div style={{ maxWidth: 'var(--form-max-width)', marginBottom: 'var(--space-8)' }}>
           <Select
             id="confirmation-scenario"
-            label="Reservation scenario"
+            label="Reservation example"
             value={scenario}
             onChange={(e) => onScenarioChange(e.target.value)}
             options={SCENARIO_OPTIONS}
-            helperText="Review how each availability situation affects your booking."
+            helperText="Review how each availability situation appears."
           />
         </div>
 

@@ -95,8 +95,7 @@ export default function ConfirmationHero() {
             <strong style={{ color: 'var(--color-text-primary)' }}>
               Not a payment page.
             </strong>{' '}
-            No purchasing, pricing, or financial information is involved.
-            This is a reservation confirmation demo only.
+            SeatPulse only manages reservation status here. No payment is handled on this page.
           </span>
         </p>
       </div>

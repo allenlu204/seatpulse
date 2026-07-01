@@ -1,18 +1,19 @@
 /**
  * Static evidence data for the About / Evidence page.
  *
- * Numbers sourced exclusively from README.md (current as of last evidence run).
- * Do not invent or update numbers without re-running the test suite and updating README.
+ * Numbers sourced exclusively from README.md and verified test runs.
+ * Do not invent or update numbers without re-running the test suite.
  *
- * pytest: 19 passed, 1 warning — from README "Current test results"
- * DB invariant: (0 rows) — from README "DB invariant result"
+ * pytest: 30 passed, 1 warning — verified 2026-07-02
+ *   19 original tests + 11 tests for reservation lookup token (Prompt 19A)
+ * DB invariant: (0 rows) — verified 2026-07-02
  * JMeter: scenarios and expected outcomes documented in README; actual run results
  *   Run outputs are expected under jmeter/results/ after executing the load test.
  *   Presented here as designed scenarios with expected behavior only.
  */
 
 export const PYTEST_SUMMARY = {
-  passed: 19,
+  passed: 30,
   warnings: 1,
   files: [
     { name: 'test_reservation_concurrency.py',          passed: 1 },
@@ -20,6 +21,7 @@ export const PYTEST_SUMMARY = {
     { name: 'test_reservation_idempotency.py',          passed: 3 },
     { name: 'test_reservation_waitlist.py',             passed: 9 },
     { name: 'test_reservation_waitlist_concurrency.py', passed: 2 },
+    { name: 'test_reservation_lookup_token.py',         passed: 11 },
   ],
 }
 
@@ -145,7 +147,7 @@ export const DEMO_FLOW_PAGES = [
     route: '/reservation',
     label: 'Reservation',
     description:
-      'Mock reservation creation — restaurant selector, slot selector, form, and simulation of all four result states: confirmed, waitlisted, slot_full, waitlist_full.',
+      'Reservation flow — choose a venue, select a time, and submit. In live mode (VITE_API_MODE=live), creates real reservations via the backend and captures a public_lookup_token. In sample mode, simulates all four result states: confirmed, waitlisted, slot_full, waitlist_full.',
   },
   {
     id: 'waitlist',
@@ -159,7 +161,7 @@ export const DEMO_FLOW_PAGES = [
     route: '/confirmation',
     label: 'Confirmation',
     description:
-      'Reservation result review — scenario selector, customer info form, and mock confirmation result with StatusBadge. Not a payment page.',
+      'Reservation result review — in live mode with a public_lookup_token, fetches real reservation status and supports token-based cancellation. In sample mode, a scenario selector explores each result state. Not a payment page.',
   },
   {
     id: 'about',

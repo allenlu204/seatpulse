@@ -6,8 +6,14 @@
  *
  * Live restaurant normalization:
  *   Backend RestaurantRead only returns id, name.
- *   Presentation metadata (tone, ambiance, concept, description) is merged
- *   from mockRestaurants by name match, with safe fallbacks when no match exists.
+ *   Backend restaurant id is preserved as the source of truth for all API calls.
+ *   backendName retains the original DB name; displayName is the product-facing label.
+ *   Presentation metadata merges from _LIVE_DISPLAY_MAP first, then mock metadata by displayName.
+ *
+ * Live filtering:
+ *   Backend test/infra restaurants (JMeter, Idempotency Test, etc.) are hidden from
+ *   the product-facing list. They are never shown to users. backendName is kept internally
+ *   so that if a restaurant passes the filter, the correct id is used for API calls.
  *
  * Live slot normalization:
  *   Backend SlotRead returns id, restaurant_id, starts_at, ends_at, capacity.
@@ -20,10 +26,34 @@ import { mockRestaurants } from '../data/mockRestaurants'
 import { mockSlots }       from '../data/mockSlots'
 import { API_MODE, apiFetch } from './client'
 
-// Presentation metadata indexed by restaurant name for live-mode merging.
+// Presentation metadata indexed by name for live-mode merging (keyed by display name).
 const _metaByName = Object.fromEntries(
   mockRestaurants.map((r) => [r.name, r])
 )
+
+// Maps known backend restaurant names to product display metadata.
+// backendName is preserved on the normalized object; displayName is shown to users.
+const _LIVE_DISPLAY_MAP = {
+  'Demo Restaurant': {
+    displayName: 'Glasshouse Bistro',
+  },
+  'Reservation Demo Restaurant': {
+    displayName: 'Courtyard Table',
+  },
+}
+
+// Backend names that contain test/infra data — hidden from the product-facing list.
+const _TEST_PATTERNS = [
+  /transaction\s+test/i,
+  /cancellation\s+test/i,
+  /idempotency\s+test/i,
+  /jmeter/i,
+  /load\s+test/i,
+]
+
+function _isProductVisible(backendName) {
+  return !_TEST_PATTERNS.some((p) => p.test(backendName))
+}
 
 function _formatTimeLabel(starts_at, ends_at) {
   const fmt = (iso) =>
@@ -43,17 +73,24 @@ function _formatServiceLabel(starts_at) {
 }
 
 function _normalizeRestaurant(r) {
-  const meta = _metaByName[r.name] ?? {}
+  const backendName = r.name
+  const mapped      = _LIVE_DISPLAY_MAP[backendName]
+  const displayName = mapped?.displayName ?? backendName
+  // Presentation metadata keyed by displayName so mapped restaurants inherit mock visuals.
+  const meta = _metaByName[displayName] ?? _metaByName[backendName] ?? {}
   return {
-    id: String(r.id),
-    name: r.name,
-    concept:     meta.concept     ?? '',
-    description: meta.description ?? r.name,
-    tone:        meta.tone        ?? 'sage',
-    visualMood:  meta.visualMood  ?? 'sage',
-    ambiance:    meta.ambiance    ?? '',
-    imageAlt:    meta.imageAlt    ?? '',
-    href:        '/reservation',
+    id:           String(r.id),
+    backendName,
+    name:         displayName,
+    displayName,
+    concept:      meta.concept     ?? 'Dining',
+    description:  meta.description ?? 'Choose a time and reserve a seat.',
+    tone:         meta.tone        ?? 'sage',
+    visualMood:   meta.visualMood  ?? 'sage',
+    ambiance:     meta.ambiance    ?? '',
+    imageAlt:     meta.imageAlt    ?? '',
+    href:         '/reservation',
+    source:       'live',
   }
 }
 
@@ -81,7 +118,9 @@ export async function listRestaurants() {
 
   const { body } = await apiFetch('/restaurants')
   if (!Array.isArray(body)) return []
-  return body.map(_normalizeRestaurant)
+  return body
+    .map(_normalizeRestaurant)
+    .filter((r) => _isProductVisible(r.backendName))
 }
 
 /**

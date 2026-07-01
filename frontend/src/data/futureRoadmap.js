@@ -36,7 +36,7 @@ export const FOUNDATION_ITEMS = [
   {
     id: 'pytest',
     label: 'pytest integration suite',
-    detail: '19 passed, 1 warning — 5 test files covering concurrency, cancellation, idempotency, waitlist, and waitlist concurrency.',
+    detail: '30 passed, 1 warning — 6 test files covering concurrency, cancellation, idempotency, waitlist, waitlist concurrency, and reservation lookup token.',
   },
   {
     id: 'jmeter',
@@ -45,9 +45,9 @@ export const FOUNDATION_ITEMS = [
     conservative: true,
   },
   {
-    id: 'demo-console',
-    label: 'Mock frontend demo console',
-    detail: 'Home, Reservation, Waitlist, Confirmation, About, and Future pages — all using mock data, visualizing backend state transitions.',
+    id: 'live-reservation-flow',
+    label: 'Live reservation flow',
+    detail: 'Frontend connects to the live backend in VITE_API_MODE=live: GET /restaurants, GET /restaurants/{id}/slots, POST /reservations, GET /reservation-lookup/{token}, POST /reservation-lookup/{token}/cancel. public_lookup_token links Reservation to Confirmation.',
   },
 ]
 
@@ -55,11 +55,11 @@ export const ROADMAP_ITEMS = [
   {
     id: 'api-connect',
     number: '01',
-    status: 'Proposed',
-    title: 'API integration for demo pages',
-    scope: 'Connect the existing mock demo pages (Reservation, Waitlist, Confirmation) to the live FastAPI backend.',
-    whyItMatters: 'Closes the loop between backend evidence and the demo console. Lets a viewer trigger real anti-oversell and FIFO promotion from the UI.',
-    notYet: 'Default demo mode still uses mock data. Live mode now includes a limited POST /reservations integration (VITE_API_MODE=live); full live slot counts, reservation lookup, and evidence endpoints remain future work.',
+    status: 'Complete',
+    title: 'Live reservation flow (Prompt 19A/19B)',
+    scope: 'Connected Reservation and Confirmation pages to the live FastAPI backend. Create reservation, capture public_lookup_token, open Confirmation by token, cancel by token.',
+    whyItMatters: 'Closes the loop between backend evidence and the product flow. A viewer can trigger real anti-oversell and FIFO promotion from the UI and see live reservation status.',
+    notYet: 'Live slot counts (confirmed_count, waitlisted_count) are not returned by the backend slot endpoint. Waitlist page remains a product-explanation flow, not live waitlist management. Evidence endpoints (DB invariant, test results) are not yet surfaced in the UI.',
   },
   {
     id: 'evidence-dashboard',
@@ -138,7 +138,8 @@ export const AI_WORKFLOW_ITEMS = [
 ]
 
 export const NOT_IMPLEMENTED = [
-  'Full live API integration (live slot counts, reservation lookup, evidence endpoints)',
+  'Live slot counts (confirmed_count / waitlisted_count not returned by slot endpoint)',
+  'Live evidence endpoints (DB invariant query, pytest results surfaced in UI)',
   'Real notification worker or event system',
   'Admin backend or admin API endpoints',
   'Authentication or user accounts',

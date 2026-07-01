@@ -16,6 +16,12 @@ export default function RestaurantSelector({ restaurants, selectedId, onSelect }
         style={{ marginBottom: 'var(--space-10)' }}
       />
 
+      {restaurants.length === 0 && (
+        <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
+          No reservation venues are available right now.
+        </p>
+      )}
+
       <div
         style={{
           display: 'grid',
