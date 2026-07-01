@@ -29,6 +29,27 @@ def _find_by_idempotency_key(
     )
 
 
+def get_by_lookup_token(db: Session, token: str) -> Reservation:
+    """Return the reservation for the given public_lookup_token, or raise 404."""
+    reservation = (
+        db.query(Reservation)
+        .filter(Reservation.public_lookup_token == token)
+        .first()
+    )
+    if reservation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="reservation_not_found",
+        )
+    return reservation
+
+
+def cancel_by_lookup_token(db: Session, token: str) -> Reservation:
+    """Look up the reservation by token then cancel it via the existing cancel logic."""
+    reservation = get_by_lookup_token(db, token)
+    return cancel_reservation(db, reservation.id)
+
+
 def _assert_slot_match(existing: Reservation, requested_slot_id: UUID) -> None:
     if existing.slot_id != requested_slot_id:
         raise HTTPException(

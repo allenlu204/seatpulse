@@ -17,6 +17,7 @@ class ReservationRead(BaseModel):
     restaurant_id: UUID
     customer_id: UUID
     idempotency_key: str | None
+    public_lookup_token: str
     status: str
     starts_at: datetime
     ends_at: datetime

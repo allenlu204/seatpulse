@@ -1,3 +1,4 @@
+import secrets
 import uuid
 
 from sqlalchemy import TIMESTAMP, Column, ForeignKey, String, text
@@ -5,6 +6,10 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
 from app.db import Base
+
+
+def _generate_lookup_token() -> str:
+    return secrets.token_urlsafe(32)
 
 
 class Reservation(Base):
@@ -15,6 +20,12 @@ class Reservation(Base):
     customer_id = Column(UUID(as_uuid=True), nullable=False)
     status = Column(String(20), nullable=False)
     idempotency_key = Column(String(255), nullable=True)
+    public_lookup_token = Column(
+        String(64),
+        nullable=False,
+        unique=True,
+        default=_generate_lookup_token,
+    )
     created_at = Column(TIMESTAMP(timezone=True), server_default=text("NOW()"), nullable=False)
     updated_at = Column(TIMESTAMP(timezone=True), server_default=text("NOW()"), nullable=False)
     cancelled_at = Column(TIMESTAMP(timezone=True), nullable=True)
