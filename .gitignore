@@ -2,3 +2,17 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .env
+
+# local env
+.env.local
+frontend/.env.local
+
+# frontend build/cache
+frontend/dist/
+frontend/node_modules/
+
+# local generated JMeter outputs
+jmeter.log
+jmeter/reports/
+jmeter/results/
+jmeter/screen_shot/
