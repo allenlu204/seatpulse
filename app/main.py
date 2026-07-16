@@ -4,7 +4,7 @@ import redis as redis_lib
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routers import reservation_lookup, reservations, restaurants, slots
+from app.api.routers import auth, reservation_lookup, reservations, restaurants, slots
 from app.cache import service as cache_svc
 from app.config import settings
 
@@ -33,6 +33,7 @@ app.add_middleware(
     allow_credentials=False,
 )
 
+app.include_router(auth.router)
 app.include_router(restaurants.router)
 app.include_router(slots.router)
 app.include_router(reservations.router)
