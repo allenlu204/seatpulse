@@ -9,6 +9,8 @@
  */
 
 export { API_MODE, getApiMode, assertMockMode }   from './client'
+export { getStoredToken, storeToken, clearStoredToken, apiRegister, apiLogin, apiGetMe } from './auth'
+export { createMemberReservation, listMemberReservations, cancelMemberReservation } from './memberReservations'
 export { listRestaurants, getRestaurantById, listSlots, listSlotsByRestaurant, getSlotById } from './restaurants'
 export {
   simulateReservationOutcome,
