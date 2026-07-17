@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.models.reservation import Reservation
 from app.models.restaurant import RestaurantSlot
@@ -219,3 +219,33 @@ def cancel_reservation(db: Session, reservation_id: UUID) -> Reservation:
     db.commit()
     db.refresh(reservation)
     return reservation
+
+
+def get_reservations_for_owner(db: Session, owner_id: UUID) -> list[Reservation]:
+    return (
+        db.query(Reservation)
+        .options(joinedload(Reservation.slot))
+        .filter(Reservation.customer_id == owner_id)
+        .order_by(Reservation.created_at.desc(), Reservation.id.desc())
+        .limit(100)
+        .all()
+    )
+
+
+def cancel_reservation_for_owner(
+    db: Session, reservation_id: UUID, owner_id: UUID
+) -> Reservation:
+    reservation = (
+        db.query(Reservation)
+        .filter(
+            Reservation.id == reservation_id,
+            Reservation.customer_id == owner_id,
+        )
+        .first()
+    )
+    if reservation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="reservation_not_found",
+        )
+    return cancel_reservation(db, reservation_id)
