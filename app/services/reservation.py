@@ -91,7 +91,14 @@ def create_reservation(db: Session, data: ReservationCreate) -> tuple[Reservatio
             detail="slot_not_found",
         )
 
-    # 2. Reject duplicate active reservation for the same customer + slot.
+    # 2. Post-lock idempotency re-check: catches threads that passed step 0 before a sibling committed.
+    if data.idempotency_key is not None:
+        existing = _find_by_idempotency_key(db, data.customer_id, data.idempotency_key)
+        if existing is not None:
+            _assert_slot_match(existing, data.slot_id)
+            return existing, True
+
+    # 3. Reject duplicate active reservation for the same customer + slot.
     #    "active" = confirmed or waitlisted (cancelled is excluded).
     duplicate = (
         db.query(Reservation)
@@ -108,7 +115,7 @@ def create_reservation(db: Session, data: ReservationCreate) -> tuple[Reservatio
             detail="duplicate_active_reservation",
         )
 
-    # 3. Count confirmed reservations while holding the slot lock.
+    # 4. Count confirmed reservations while holding the slot lock.
     confirmed_count = (
         db.query(Reservation)
         .filter(
@@ -142,7 +149,7 @@ def create_reservation(db: Session, data: ReservationCreate) -> tuple[Reservatio
             detail="slot_full",
         )
 
-    # 4. Create reservation and commit (releases the row lock).
+    # 5. Create reservation and commit (releases the row lock).
     reservation = Reservation(
         slot_id=data.slot_id,
         customer_id=data.customer_id,

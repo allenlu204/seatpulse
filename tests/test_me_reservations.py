@@ -16,6 +16,7 @@ Covers:
 12. Concurrent different-user contention
 """
 
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
@@ -612,3 +613,95 @@ def test_concurrent_different_user_contention(client: TestClient, db: Session):
         _drop_slot(db, slot, restaurant)
         for email, _ in users:
             _cleanup_user(email)
+
+
+# ---------------------------------------------------------------------------
+# 13. Deterministic concurrent idempotency regression (BUG-19E4-01)
+# ---------------------------------------------------------------------------
+
+
+def test_concurrent_identical_idempotency_replay_deterministic(
+    client: TestClient, db: Session, monkeypatch
+):
+    """
+    Regression test for BUG-19E4-01.
+
+    A threading.Barrier ensures every worker completes its initial idempotency
+    pre-check (all see no existing row) before any worker proceeds to the slot
+    lock.  This deterministically reproduces the race that produced spurious
+    409 duplicate_active_reservation responses for identical idempotent
+    requests.
+
+    Expected after the fix:
+        10 total   1 × 201   9 × 200   0 × 409   0 × 5xx   one shared id
+    """
+    import app.services.reservation as svc_module
+
+    n = 10
+    barrier = threading.Barrier(n)
+    _tlocal = threading.local()
+    original_find = svc_module._find_by_idempotency_key
+
+    def _patched_find(db_session, customer_id, idempotency_key):
+        result = original_find(db_session, customer_id, idempotency_key)
+        # First call per thread is the pre-check (step 0).  Hold here until
+        # all n workers have finished their lookup, then release together.
+        # The second call (post-lock re-check, step 2) passes straight through.
+        if not getattr(_tlocal, "past_barrier", False):
+            _tlocal.past_barrier = True
+            barrier.wait(timeout=30)
+        return result
+
+    slot2, restaurant2 = _make_slot(db, capacity=5)
+    email, token = _register_and_login(client)
+    shared_key = f"det-idem-{uuid4().hex}"
+
+    monkeypatch.setattr(svc_module, "_find_by_idempotency_key", _patched_find)
+
+    def do_create():
+        return client.post(
+            "/me/reservations",
+            json={"slot_id": str(slot2.id), "idempotency_key": shared_key},
+            headers=_auth(token),
+        )
+
+    try:
+        with ThreadPoolExecutor(max_workers=n) as pool:
+            futures = [pool.submit(do_create) for _ in range(n)]
+            results = [f.result(timeout=60) for f in as_completed(futures, timeout=60)]
+
+        codes = [r.status_code for r in results]
+
+        assert codes.count(409) == 0, (
+            f"Identical idempotent requests must not return 409; got: {codes}"
+        )
+        assert not [c for c in codes if c >= 500], (
+            f"Unexpected 5xx responses: {codes}"
+        )
+        assert codes.count(201) == 1, (
+            f"Expected exactly 1 × 201 (creation); got: {codes}"
+        )
+        assert codes.count(200) == n - 1, (
+            f"Expected {n - 1} × 200 (replay); got: {codes}"
+        )
+
+        ids = {r.json()["id"] for r in results}
+        assert len(ids) == 1, (
+            f"All responses must share the same reservation id; got {len(ids)}: {ids}"
+        )
+
+        with Session(engine) as check_db:
+            user = check_db.query(User).filter(User.email == email).first()
+            row_count = (
+                check_db.query(Reservation)
+                .filter(
+                    Reservation.customer_id == user.id,
+                    Reservation.slot_id == slot2.id,
+                )
+                .count()
+            )
+        assert row_count == 1, f"Expected exactly 1 DB row, found {row_count}"
+
+    finally:
+        _drop_slot(db, slot2, restaurant2)
+        _cleanup_user(email)
