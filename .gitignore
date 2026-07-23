@@ -16,3 +16,16 @@ jmeter.log
 jmeter/reports/
 jmeter/results/
 jmeter/screen_shot/
+
+# 19E.4 generated load-test credentials (real file gitignored; example file is committed)
+jmeter/data/member_credentials.csv
+
+# Render / deployment artifacts
+# (render.yaml is committed — do not add it here)
+.render-buildinfo.json
+
+# Demo seed output logs (if any scripts write them)
+scripts/seed_output_*.txt
+
+# macOS
+.DS_Store

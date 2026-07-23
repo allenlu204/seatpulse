@@ -8,6 +8,11 @@ _client: redis_lib.Redis | None = None
 logger = logging.getLogger(__name__)
 
 
+def get_redis_client() -> redis_lib.Redis | None:
+    """Return the shared Redis client, or None if not initialized."""
+    return _client
+
+
 def init_redis(client: redis_lib.Redis | None) -> None:
     global _client
     _client = client
