@@ -1,0 +1,945 @@
+@import url('https://fonts.googleapis.com/css2?family=Inknut+Antiqua:wght@400&family=Source+Sans+3:wght@300;400&family=Barlow:wght@300&display=swap');
+
+/*
+  Wix Home Reconstruction — Namespaced CSS
+  Selectors: .wix-home, .wix-home-header, .wix-home-hero,
+             .wix-home-section, .wix-home-footer
+  Does NOT override global app styles outside these namespaces.
+*/
+
+/* ─── DESIGN TOKENS (scoped) ─── */
+.wix-home,
+.wix-home-header,
+.wix-home-footer,
+.wix-home-header__mobile-nav {
+  --wh-teal:      #00373D;
+  --wh-cream:     #FFF6EB;
+  --wh-salmon:    #F5A68D;
+  --wh-teal-mid:  #15656E;
+  --wh-teal-pale: #5C868B;
+  --wh-heading:   'Inknut Antiqua', serif;
+  --wh-body:      'Source Sans 3', sans-serif;
+  --wh-geo:       'Barlow', sans-serif;
+}
+
+/* ─── HEADER ─── */
+.wix-home-header {
+  background-color: var(--wh-teal);
+  display: flex;
+  align-items: center;
+  padding: 0 40px;
+  height: 70px;
+  position: relative;
+  z-index: 100;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.wix-home-header__brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+.wix-home-header__emblem {
+  width: 44px;
+  height: 44px;
+  display: block;
+}
+
+.wix-home-header__wordmark {
+  font-family: var(--wh-heading);
+  font-size: 25px;
+  line-height: 1.6em;
+  font-weight: 400;
+  color: var(--wh-cream);
+}
+
+.wix-home-header__nav {
+  display: flex;
+  align-items: stretch;
+  margin-left: 32px;
+  height: 100%;
+  flex: 1;
+}
+
+.wix-home-header__nav-link {
+  display: flex;
+  align-items: center;
+  padding: 0 18px;
+  height: 100%;
+  font-family: var(--wh-body);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  color: var(--wh-cream);
+  text-decoration: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+  box-sizing: border-box;
+}
+
+.wix-home-header__nav-link:hover,
+.wix-home-header__nav-link.active {
+  background-color: var(--wh-cream);
+  color: var(--wh-teal);
+}
+
+.wix-home-header__auth {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.wix-home-header__auth-link {
+  font-family: var(--wh-body);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  color: var(--wh-cream);
+  text-decoration: none;
+  text-transform: uppercase;
+  border: 1px solid var(--wh-cream);
+  padding: 6px 18px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.wix-home-header__auth-link:hover {
+  background-color: var(--wh-cream);
+  color: var(--wh-teal);
+}
+
+.wix-home-header__auth-btn {
+  font-family: var(--wh-body);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  color: var(--wh-cream);
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-transform: uppercase;
+  padding: 0;
+}
+
+.wix-home-header__auth-btn:hover {
+  text-decoration: underline;
+}
+
+/* Hamburger (hidden on desktop) */
+.wix-home-header__hamburger {
+  display: none;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  margin-left: auto;
+}
+
+.wix-home-header__hamburger span {
+  display: block;
+  width: 22px;
+  height: 2px;
+  background-color: var(--wh-cream);
+}
+
+/* Mobile full-height overlay nav */
+.wix-home-header__mobile-nav {
+  position: fixed;
+  inset: 0;
+  background-color: var(--wh-teal);
+  z-index: 999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow-y: auto;
+  padding-bottom: 32px;
+}
+
+.wix-home-header__mobile-nav--hidden {
+  display: none;
+}
+
+.wix-home-header__mobile-close {
+  align-self: flex-end;
+  margin: 20px 24px 16px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--wh-cream);
+  font-size: 22px;
+  line-height: 1;
+  padding: 4px;
+}
+
+.wix-home-header__mobile-auth {
+  width: 100%;
+  text-align: center;
+  padding: 20px 0;
+  border-bottom: 1px solid rgba(255, 246, 235, 0.25);
+}
+
+.wix-home-header__mobile-auth-link {
+  font-family: var(--wh-body);
+  font-size: 14px;
+  font-weight: 300;
+  letter-spacing: 0.06em;
+  color: var(--wh-cream);
+  text-decoration: none;
+  text-transform: uppercase;
+}
+
+.wix-home-header__mobile-auth-btn {
+  font-family: var(--wh-body);
+  font-size: 14px;
+  font-weight: 300;
+  letter-spacing: 0.06em;
+  color: var(--wh-cream);
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-transform: uppercase;
+  padding: 0;
+}
+
+.wix-home-header__mobile-item {
+  width: 100%;
+  text-align: center;
+  padding: 18px 0;
+  border-bottom: 1px solid rgba(255, 246, 235, 0.15);
+}
+
+.wix-home-header__mobile-link {
+  font-family: var(--wh-body);
+  font-size: 14px;
+  font-weight: 300;
+  letter-spacing: 0.06em;
+  color: var(--wh-cream);
+  text-decoration: none;
+  text-transform: uppercase;
+}
+
+/* ─── HERO ─── */
+.wix-home-hero {
+  position: relative;
+  width: 100%;
+  min-height: 680px;
+  background-image: url('/wix-home/home-image-03.avif');
+  background-size: cover;
+  background-position: center top;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 80px 40px;
+  box-sizing: border-box;
+}
+
+.wix-home-hero__overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.32);
+}
+
+/* Desktop/tablet: row with ornaments flanking the text block */
+.wix-home-hero__content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 48px;
+  max-width: 1200px;
+  width: 100%;
+  text-align: center;
+}
+
+.wix-home-hero__text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  flex: 1;
+  min-width: 0;
+}
+
+/* Side ornaments (desktop/tablet, in flex row) */
+.wix-home-hero__ornament--side {
+  height: 180px;
+  width: auto;
+  flex-shrink: 0;
+  opacity: 0.9;
+}
+
+/* Mobile ornament pair (hidden on desktop/tablet) */
+.wix-home-hero__ornaments-mobile {
+  display: none;
+}
+
+/* Generic ornament sizing (used inside mobile pair) */
+.wix-home-hero__ornament {
+  height: 80px;
+  width: auto;
+  opacity: 0.9;
+}
+
+.wix-home-hero__heading {
+  font-family: var(--wh-heading);
+  font-size: 100px;
+  line-height: 1.2em;
+  font-weight: 400;
+  color: var(--wh-cream);
+  margin: 0;
+}
+
+.wix-home-hero__subtitle {
+  font-family: var(--wh-body);
+  font-size: 20px;
+  line-height: 1.4em;
+  font-weight: 300;
+  color: var(--wh-cream);
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.wix-home-hero__buttons {
+  display: flex;
+  gap: 24px;
+  margin-top: 12px;
+}
+
+.wix-home-hero__btn {
+  font-family: var(--wh-body);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--wh-cream);
+  background: transparent;
+  border: 1px solid var(--wh-cream);
+  padding: 13px 44px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.wix-home-hero__btn:hover {
+  background-color: var(--wh-cream);
+  color: var(--wh-teal);
+}
+
+/* ─── GENERAL SECTION ─── */
+.wix-home-section {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.wix-home-section--dark {
+  background-color: var(--wh-teal);
+  color: var(--wh-cream);
+}
+
+.wix-home-section--light {
+  background-color: var(--wh-cream);
+  color: var(--wh-teal);
+}
+
+/* Centered section (full-width, no split) */
+.wix-home-section--centered {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 88px 48px;
+  gap: 40px;
+}
+
+/* Split section grid */
+.wix-home-section__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 580px;
+}
+
+.wix-home-section__image-col {
+  overflow: hidden;
+  position: relative;
+}
+
+.wix-home-section__image-col img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.wix-home-section__text-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 64px 72px;
+  gap: 24px;
+  box-sizing: border-box;
+}
+
+/* Headings */
+.wix-home-section__heading-lg {
+  font-family: var(--wh-heading);
+  font-size: 50px;
+  line-height: 1.4em;
+  font-weight: 400;
+  margin: 0;
+  color: inherit;
+}
+
+.wix-home-section__heading {
+  font-family: var(--wh-heading);
+  font-size: 25px;
+  line-height: 1.6em;
+  font-weight: 400;
+  margin: 0;
+  color: inherit;
+}
+
+.wix-home-section__heading--geo {
+  font-family: var(--wh-geo);
+  font-size: 25px;
+  line-height: 1.4em;
+  font-weight: 300;
+  margin: 0;
+  color: inherit;
+}
+
+/* Body text */
+.wix-home-section__body {
+  font-family: var(--wh-body);
+  font-size: 16px;
+  line-height: 1.7em;
+  font-weight: 300;
+  margin: 0;
+  color: inherit;
+}
+
+/* CTA buttons — default for dark sections */
+.wix-home-section__btn {
+  align-self: flex-start;
+  font-family: var(--wh-body);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--wh-cream);
+  background: transparent;
+  border: 1px solid var(--wh-cream);
+  padding: 11px 34px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.wix-home-section__btn:hover {
+  background-color: var(--wh-cream);
+  color: var(--wh-teal);
+}
+
+.wix-home-section__btn--centered {
+  align-self: center;
+}
+
+/* Override for light sections */
+.wix-home-section--light .wix-home-section__btn {
+  border-color: var(--wh-teal);
+  color: var(--wh-teal);
+}
+
+.wix-home-section--light .wix-home-section__btn:hover {
+  background-color: var(--wh-teal);
+  color: var(--wh-cream);
+}
+
+/* Decorative ornaments within text columns */
+.wix-home-section__ornaments {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.wix-home-section__ornament {
+  height: 72px;
+  width: auto;
+}
+
+/* ─── IMAGE BANDS ─── */
+.wix-home-image-band {
+  width: 100%;
+  overflow: hidden;
+  line-height: 0;
+}
+
+.wix-home-image-band__img {
+  width: 100%;
+  display: block;
+  max-height: 500px;
+  object-fit: cover;
+  object-position: center;
+}
+
+/* ─── CATCH OF THE DATE SECTION (sashimi as bg + cream overlay) ─── */
+.wix-home-catch-section {
+  background-size: cover;
+  background-position: center;
+  color: var(--wh-teal);
+  display: flex;
+  min-height: 580px;
+}
+
+.wix-home-catch-section__overlay {
+  flex: 0 0 50%;
+  background-color: rgba(255, 246, 235, 0.90);
+  backdrop-filter: blur(2px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 72px;
+  gap: 24px;
+  box-sizing: border-box;
+}
+
+.wix-home-catch-section .wix-home-section__btn {
+  border-color: var(--wh-teal);
+  color: var(--wh-teal);
+}
+
+.wix-home-catch-section .wix-home-section__btn:hover {
+  background-color: var(--wh-teal);
+  color: var(--wh-cream);
+}
+
+/* ─── SECTION SUBHEADING (geo font, for "Order a wonderful moment.") ─── */
+.wix-home-section__subheading {
+  font-family: var(--wh-geo);
+  font-size: 20px;
+  line-height: 1.4em;
+  font-weight: 300;
+  margin: 0;
+  color: inherit;
+  letter-spacing: 0.05em;
+}
+
+/* ─── TESTIMONIALS ─── */
+.wix-home-testimonials {
+  background-color: var(--wh-teal);
+  color: var(--wh-cream);
+  padding: 88px 72px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.wix-home-testimonials__heading {
+  font-family: var(--wh-heading);
+  font-size: 25px;
+  line-height: 1.6em;
+  font-weight: 400;
+  color: var(--wh-cream);
+  margin: 0 0 64px;
+}
+
+.wix-home-testimonials__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 48px;
+  margin-bottom: 56px;
+  text-align: left;
+}
+
+.wix-home-testimonials__card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.wix-home-testimonials__quote {
+  font-family: var(--wh-body);
+  font-size: 16px;
+  line-height: 1.7em;
+  font-weight: 300;
+  color: var(--wh-cream);
+  margin: 0;
+}
+
+.wix-home-testimonials__reviewer {
+  font-family: var(--wh-body);
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--wh-salmon);
+  margin: 0;
+  letter-spacing: 0.03em;
+}
+
+.wix-home-testimonials__icons {
+  display: flex;
+  justify-content: center;
+  gap: 80px;
+  margin-bottom: 48px;
+}
+
+.wix-home-testimonials__icon {
+  height: 28px;
+  width: auto;
+  display: block;
+}
+
+/* ─── FOOTER ─── */
+.wix-home-footer {
+  background-color: var(--wh-teal);
+  color: var(--wh-cream);
+  padding: 64px 48px 36px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.wix-home-footer__brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 36px;
+}
+
+.wix-home-footer__emblem {
+  width: 64px;
+  height: 64px;
+  display: block;
+}
+
+.wix-home-footer__wordmark {
+  font-family: var(--wh-heading);
+  font-size: 25px;
+  line-height: 1.6em;
+  font-weight: 400;
+  color: var(--wh-cream);
+  margin: 0;
+}
+
+.wix-home-footer__subtitle {
+  font-family: var(--wh-body);
+  font-size: 12px;
+  font-weight: 300;
+  letter-spacing: 0.3em;
+  color: var(--wh-cream);
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.wix-home-footer__nav {
+  display: flex;
+  justify-content: center;
+  gap: 32px;
+  margin: 28px 0;
+  flex-wrap: wrap;
+}
+
+.wix-home-footer__nav-link {
+  font-family: var(--wh-body);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  color: var(--wh-cream);
+  text-decoration: none;
+  text-transform: uppercase;
+}
+
+.wix-home-footer__nav-link:hover {
+  text-decoration: underline;
+}
+
+.wix-home-footer__divider {
+  border: none;
+  border-top: 1px solid rgba(255, 246, 235, 0.2);
+  margin: 28px 0;
+}
+
+.wix-home-footer__contact {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.wix-home-footer__contact p {
+  font-family: var(--wh-body);
+  font-size: 14px;
+  font-weight: 300;
+  color: var(--wh-cream);
+  margin: 0;
+}
+
+.wix-home-footer__contact a {
+  color: var(--wh-cream);
+  text-decoration: none;
+}
+
+.wix-home-footer__contact a:hover {
+  text-decoration: underline;
+}
+
+.wix-home-footer__copyright {
+  font-family: var(--wh-body);
+  font-size: 13px;
+  font-weight: 300;
+  line-height: 1.6em;
+  color: var(--wh-cream);
+  opacity: 0.65;
+  margin: 0;
+}
+
+/* ─── FOOTER SOCIAL ICONS ─── */
+.wix-home-footer__social {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin: 20px 0 8px;
+}
+
+.wix-home-footer__social-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(255, 246, 235, 0.45);
+  border-radius: 50%;
+  cursor: default;
+  opacity: 0.7;
+  transition: opacity 0.15s ease, border-color 0.15s ease;
+  flex-shrink: 0;
+}
+
+.wix-home-footer__social-item:hover {
+  opacity: 1;
+  border-color: rgba(255, 246, 235, 0.85);
+}
+
+.wix-home-footer__social-item svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+/* ─── RESPONSIVE: TABLET (≤1024px) ─── */
+@media (max-width: 1024px) {
+  .wix-home-header__nav {
+    display: none;
+  }
+
+  .wix-home-header__auth {
+    display: none;
+  }
+
+  .wix-home-header__hamburger {
+    display: flex;
+  }
+
+  .wix-home-hero {
+    padding: 60px 24px;
+  }
+
+  .wix-home-hero__content {
+    gap: 28px;
+  }
+
+  .wix-home-hero__heading {
+    font-size: 64px;
+  }
+
+  .wix-home-hero__subtitle {
+    font-size: 15px;
+    letter-spacing: 0.3em;
+  }
+
+  .wix-home-hero__ornament--side {
+    height: 130px;
+  }
+
+  .wix-home-section__grid {
+    grid-template-columns: 1fr;
+    min-height: unset;
+  }
+
+  .wix-home-section__image-col {
+    min-height: 360px;
+  }
+
+  .wix-home-section__text-col {
+    padding: 48px 44px;
+  }
+
+  .wix-home-section__heading-lg {
+    font-size: 38px;
+  }
+
+  .wix-home-section--centered {
+    padding: 72px 40px;
+  }
+
+  .wix-home-testimonials__grid {
+    grid-template-columns: 1fr;
+    gap: 40px;
+  }
+
+  .wix-home-testimonials {
+    padding: 72px 40px;
+  }
+
+  .wix-home-catch-section {
+    min-height: unset;
+  }
+
+  .wix-home-catch-section__overlay {
+    flex: 0 0 100%;
+    padding: 60px 44px;
+    min-height: 380px;
+  }
+
+  .wix-home-image-band__img {
+    max-height: 380px;
+  }
+
+  .wix-home-testimonials__icons {
+    gap: 56px;
+  }
+
+  .wix-home-footer {
+    padding: 56px 40px 32px;
+  }
+}
+
+/* ─── RESPONSIVE: MOBILE (≤600px) ─── */
+@media (max-width: 600px) {
+  .wix-home-header {
+    padding: 0 20px;
+    height: 60px;
+  }
+
+  .wix-home-hero {
+    min-height: 520px;
+    padding: 64px 20px;
+    background-position: center center;
+  }
+
+  /* Mobile: column layout, side ornaments hidden, mobile pair visible */
+  .wix-home-hero__content {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .wix-home-hero__ornament--side {
+    display: none;
+  }
+
+  .wix-home-hero__ornaments-mobile {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+  }
+
+  .wix-home-hero__ornament {
+    height: 72px;
+  }
+
+  .wix-home-hero__text {
+    gap: 16px;
+  }
+
+  .wix-home-hero__heading {
+    font-size: 44px;
+  }
+
+  .wix-home-hero__subtitle {
+    font-size: 11px;
+    letter-spacing: 0.2em;
+  }
+
+  .wix-home-hero__buttons {
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .wix-home-hero__btn {
+    padding: 13px 36px;
+    min-width: 200px;
+    text-align: center;
+  }
+
+  .wix-home-section--centered {
+    padding: 60px 24px;
+    gap: 28px;
+  }
+
+  .wix-home-section__heading-lg {
+    font-size: 28px;
+  }
+
+  .wix-home-section__text-col {
+    padding: 40px 24px;
+  }
+
+  .wix-home-section__heading {
+    font-size: 22px;
+  }
+
+  .wix-home-section__heading--geo {
+    font-size: 22px;
+  }
+
+  .wix-home-section__image-col {
+    min-height: 280px;
+  }
+
+  .wix-home-catch-section__overlay {
+    padding: 48px 24px;
+    min-height: 300px;
+  }
+
+  .wix-home-image-band__img {
+    max-height: 260px;
+  }
+
+  .wix-home-section__subheading {
+    font-size: 17px;
+  }
+
+  .wix-home-testimonials {
+    padding: 60px 24px;
+  }
+
+  .wix-home-testimonials__heading {
+    margin-bottom: 40px;
+  }
+
+  .wix-home-testimonials__icons {
+    gap: 40px;
+    margin-bottom: 36px;
+  }
+
+  .wix-home-footer {
+    padding: 48px 24px 28px;
+  }
+
+  .wix-home-footer__nav {
+    gap: 18px;
+  }
+}
