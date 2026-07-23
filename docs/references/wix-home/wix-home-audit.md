@@ -1,7 +1,7 @@
 # FR-HOME-01 Wix Asset Extraction Audit
 
-Source URL: https://allenlu204.wixsite.com/my-site  
-Static HTML fetched: 697 KB  
+Source URL: https://allenlu204.wixsite.com/my-site
+Static HTML fetched: 697 KB
 Audit method: curl + static HTML analysis (no browser automation)
 
 ---

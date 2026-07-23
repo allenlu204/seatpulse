@@ -1,0 +1,84 @@
+# SeatPulse — Render Blueprint
+#
+# Resources declared:
+#   - one Native Python web service (seatpulse-api)
+#   - one managed PostgreSQL database (seatpulse-db)
+#   - one managed Key Value / Valkey service (seatpulse-redis)
+#
+# All three services must be in the same Render region to avoid latency
+# and to satisfy internal networking requirements.
+#
+# IMPORTANT: preDeployCommand requires an eligible paid web-service plan
+# (Starter or higher).  On the free tier, run migrations manually:
+#   render run --service-id <YOUR_SVC_ID> -- alembic upgrade head
+#
+# Secrets that must be set manually in the Render dashboard (never hardcode):
+#   JWT_SECRET_KEY     — generate with: python -c "import secrets; print(secrets.token_hex(32))"
+#   RATE_LIMIT_SECRET  — generate with: python -c "import secrets; print(secrets.token_hex(32))"
+#   ALLOWED_ORIGINS    — set after the frontend URL is known (e.g. https://seatpulse.onrender.com)
+#
+# DATABASE_URL and REDIS_URL are injected automatically from the linked services.
+
+services:
+  - type: web
+    name: seatpulse-api
+    runtime: python
+    region: oregon
+    # plan: starter   # Uncomment and set plan when ready; leave for manual dashboard selection.
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    # preDeployCommand requires a paid plan.  Remove this line on free tier.
+    preDeployCommand: alembic upgrade head
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: seatpulse-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: seatpulse-redis
+          property: connectionString
+      - key: JWT_SECRET_KEY
+        sync: false          # Must be set manually in the Render dashboard.
+      - key: RATE_LIMIT_SECRET
+        sync: false          # Must be set manually in the Render dashboard.
+      - key: ALLOWED_ORIGINS
+        sync: false          # Set after the frontend URL is confirmed.
+      - key: PUBLIC_DEMO_MODE
+        value: "true"
+      - key: ADMIN_MUTATIONS_ENABLED
+        value: "false"
+      - key: LEGACY_ID_CANCEL_ENABLED
+        value: "false"
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: TRUST_PROXY_HEADERS
+        value: "false"       # Enable only after Render staging verification.
+      - key: CACHE_ENABLED
+        value: "true"
+      - key: RESTAURANT_CACHE_TTL_SECONDS
+        value: "300"
+      - key: JWT_ALGORITHM
+        value: "HS256"
+      - key: JWT_ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "30"
+      - key: JWT_ISSUER
+        value: "seatpulse-api"
+      - key: JWT_AUDIENCE
+        value: "seatpulse-web"
+
+databases:
+  - name: seatpulse-db
+    databaseName: seatpulse
+    user: seatpulse
+    region: oregon
+    # plan: free   # Render free PostgreSQL has a 90-day expiry for inactive instances.
+    #              # Leave plan for manual selection in the dashboard.
+
+redis:
+  - name: seatpulse-redis
+    region: oregon
+    # plan: free   # Render Key Value free tier; leave for manual selection.
+    ipAllowList: []

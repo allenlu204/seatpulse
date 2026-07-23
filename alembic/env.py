@@ -10,8 +10,11 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Allow DATABASE_URL env var to override alembic.ini sqlalchemy.url.
+# Normalize postgres:// -> postgresql:// for SQLAlchemy 2.x compatibility.
 database_url = os.getenv("DATABASE_URL")
 if database_url:
+    if database_url.startswith("postgres://"):
+        database_url = "postgresql://" + database_url[len("postgres://"):]
     config.set_main_option("sqlalchemy.url", database_url)
 
 target_metadata = None

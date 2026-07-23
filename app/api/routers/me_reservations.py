@@ -7,13 +7,19 @@ import app.services.reservation as svc
 from app.api.deps import get_current_user
 from app.db import get_db
 from app.models.user import User
+from app.rate_limit.dependencies import member_cancel_rate_limit, member_reservation_rate_limit
 from app.schemas.me_reservation import AuthenticatedReservationCreate, MemberReservationRead
 from app.schemas.reservation import ReservationCreate
 
 router = APIRouter(prefix="/me/reservations", tags=["me"])
 
 
-@router.post("", response_model=MemberReservationRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=MemberReservationRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(member_reservation_rate_limit)],
+)
 def create_my_reservation(
     body: AuthenticatedReservationCreate,
     response: Response,
@@ -40,7 +46,11 @@ def list_my_reservations(
     return svc.get_reservations_for_owner(db, current_user.id)
 
 
-@router.post("/{reservation_id}/cancel", response_model=MemberReservationRead)
+@router.post(
+    "/{reservation_id}/cancel",
+    response_model=MemberReservationRead,
+    dependencies=[Depends(member_cancel_rate_limit)],
+)
 def cancel_my_reservation(
     reservation_id: UUID,
     current_user: User = Depends(get_current_user),
