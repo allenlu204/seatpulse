@@ -8,9 +8,10 @@
 # All three services are in the same region (Singapore) and communicate via
 # Render's internal networking.
 #
-# IMPORTANT: preDeployCommand requires the Starter (or higher) web-service plan.
-# On a free-tier service, run migrations manually after the first deploy:
-#   render run --service-id <YOUR_SVC_ID> -- alembic upgrade head
+# IMPORTANT: preDeployCommand requires a paid web-service plan.
+# This Blueprint intentionally uses Starter so Alembic migrations run before
+# every deployment. Free web services do not support pre-deploy commands,
+# one-off jobs, or shell access.
 #
 # Secrets that must be set manually in the Render dashboard (never hardcode):
 #   JWT_SECRET_KEY    -- generate: python -c "import secrets; print(secrets.token_hex(32))"
