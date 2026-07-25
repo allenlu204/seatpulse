@@ -8,7 +8,7 @@ Internet → Render Edge (HTTPS/TLS) → seatpulse-api (Native Python)
                                           └── seatpulse-redis (Render Key Value / Valkey 7)
 ```
 
-All three Render services are in the same region (Oregon by default) and communicate via Render's internal networking.  The web service receives HTTP on its `$PORT`; Render's edge terminates TLS before forwarding.
+All three Render services are in the same region (Singapore) and communicate via Render's internal networking.  The web service receives HTTP on its `$PORT`; Render's edge terminates TLS before forwarding.
 
 ---
 
@@ -45,16 +45,18 @@ Render's Native Python runtime reads `.python-version` and provisions the exact 
 
 ## 4. Render Resource Requirements
 
-| Resource | Minimum for Demo |
-|---|---|
-| Web service | Free (512 MB RAM, shared CPU, spins down after 15 min inactivity) |
-| PostgreSQL | Free (90-day auto-delete if inactive; no extensions required) |
-| Key Value | Free (25 MB RAM, no persistence) |
+| Resource | Plan (`render.yaml`) | Notes |
+|---|---|---|
+| Web service | `starter` | Always-on; no spin-down on paid plans |
+| PostgreSQL | `basic-256mb` | No extensions required; `ipAllowList: []` |
+| Key Value | `starter` | `journal-snapshot` persistence; `allkeys-lru` eviction; `ipAllowList: []` |
 
-> **Pre-deploy command** (`alembic upgrade head`) requires a paid Starter plan or higher.  On the free tier, run migrations once manually after first deploy:
+> **Pre-deploy command** (`alembic upgrade head`) runs automatically on the Starter plan.  If you downgrade to a free-tier service, run migrations once manually:
 > ```
 > render run --service-id <SVC_ID> -- alembic upgrade head
 > ```
+>
+> **Free-tier reference** (not used in this Blueprint): the free PostgreSQL plan expires 30 days after creation regardless of activity; the free Key Value plan is non-persistent across service restarts.
 
 ---
 
@@ -263,9 +265,9 @@ Structured log lines use `key=value` format (not JSON to keep the free-tier log 
 
 ## 17. Known Limitations (Deployment-Relevant)
 
-- **Free-tier spin-down**: The web service spins down after 15 minutes of inactivity; the first request after spin-down takes ~30 seconds to respond.
-- **Free PostgreSQL 90-day expiry**: Render deletes free databases inactive for 90 days.  Export data before this deadline.
-- **Key Value persistence**: The free Key Value plan has no AOF/RDB persistence; rate-limit counters reset on service restart (acceptable — fail-open is the design intent).
+- **Starter web service**: Always-on; no spin-down.  If downgraded to the free tier, the service spins down after 15 minutes of inactivity and the first request after spin-down takes ~30 seconds.
+- **PostgreSQL plan expiry**: The free PostgreSQL plan expires 30 days after creation (regardless of activity) — export data before that deadline.  This Blueprint uses `basic-256mb`, which does not auto-expire.
+- **Key Value persistence**: The free Key Value plan is non-persistent across service restarts.  This Blueprint uses the Starter plan with `persistenceMode: journal-snapshot`, so rate-limit counters survive restarts.  Fail-open behaviour still applies if Redis is momentarily unreachable.
 - **No horizontal scaling**: A single instance is deployed; no session affinity or distributed locking is implemented.
 - **`preDeployCommand` requires paid plan**: See §4 for the free-tier alternative.
 - **TRUST_PROXY_HEADERS default false**: IP-based rate limiting is less accurate until this is verified and enabled.
@@ -286,7 +288,7 @@ Structured log lines use `key=value` format (not JSON to keep the free-tier log 
 
 1. Push the `deploy/render-interactive` branch to GitHub (or merge to `main`).
 2. In the Render Dashboard, choose **New → Blueprint** and point to the repository.
-3. Render provisions `seatpulse-api`, `seatpulse-db`, and `seatpulse-redis`.
+3. Render provisions `seatpulse-api` (web), `seatpulse-db` (PostgreSQL), and `seatpulse-redis` (Key Value).
 4. In the Dashboard → `seatpulse-api` → **Environment**, set:
    - `JWT_SECRET_KEY` (generated secret)
    - `RATE_LIMIT_SECRET` (generated secret)

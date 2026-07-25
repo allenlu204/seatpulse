@@ -1,21 +1,21 @@
-# SeatPulse — Render Blueprint
+# SeatPulse -- Render Blueprint
 #
 # Resources declared:
-#   - one Native Python web service (seatpulse-api)
+#   - one Native Python web service  (seatpulse-api)
 #   - one managed PostgreSQL database (seatpulse-db)
-#   - one managed Key Value / Valkey service (seatpulse-redis)
+#   - one managed Key Value service   (seatpulse-redis)
 #
-# All three services must be in the same Render region to avoid latency
-# and to satisfy internal networking requirements.
+# All three services are in the same region (Singapore) and communicate via
+# Render's internal networking.
 #
-# IMPORTANT: preDeployCommand requires an eligible paid web-service plan
-# (Starter or higher).  On the free tier, run migrations manually:
+# IMPORTANT: preDeployCommand requires the Starter (or higher) web-service plan.
+# On a free-tier service, run migrations manually after the first deploy:
 #   render run --service-id <YOUR_SVC_ID> -- alembic upgrade head
 #
 # Secrets that must be set manually in the Render dashboard (never hardcode):
-#   JWT_SECRET_KEY     — generate with: python -c "import secrets; print(secrets.token_hex(32))"
-#   RATE_LIMIT_SECRET  — generate with: python -c "import secrets; print(secrets.token_hex(32))"
-#   ALLOWED_ORIGINS    — set after the frontend URL is known (e.g. https://seatpulse.onrender.com)
+#   JWT_SECRET_KEY    -- generate: python -c "import secrets; print(secrets.token_hex(32))"
+#   RATE_LIMIT_SECRET -- generate: python -c "import secrets; print(secrets.token_hex(32))"
+#   ALLOWED_ORIGINS   -- set after the frontend URL is known
 #
 # DATABASE_URL and REDIS_URL are injected automatically from the linked services.
 
@@ -23,12 +23,14 @@ services:
   - type: web
     name: seatpulse-api
     runtime: python
-    region: oregon
-    # plan: starter   # Uncomment and set plan when ready; leave for manual dashboard selection.
+    region: singapore
+    plan: starter
+    branch: deploy/render-interactive
+    autoDeployTrigger: off
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
-    # preDeployCommand requires a paid plan.  Remove this line on free tier.
+    # preDeployCommand runs automatically on Starter plan and above.
     preDeployCommand: alembic upgrade head
     envVars:
       - key: DATABASE_URL
@@ -37,7 +39,7 @@ services:
           property: connectionString
       - key: REDIS_URL
         fromService:
-          type: redis
+          type: keyvalue
           name: seatpulse-redis
           property: connectionString
       - key: JWT_SECRET_KEY
@@ -69,16 +71,18 @@ services:
       - key: JWT_AUDIENCE
         value: "seatpulse-web"
 
+  - type: keyvalue
+    name: seatpulse-redis
+    region: singapore
+    plan: starter
+    maxmemoryPolicy: allkeys-lru
+    persistenceMode: journal-snapshot
+    ipAllowList: []
+
 databases:
   - name: seatpulse-db
     databaseName: seatpulse
     user: seatpulse
-    region: oregon
-    # plan: free   # Render free PostgreSQL has a 90-day expiry for inactive instances.
-    #              # Leave plan for manual selection in the dashboard.
-
-redis:
-  - name: seatpulse-redis
-    region: oregon
-    # plan: free   # Render Key Value free tier; leave for manual selection.
+    region: singapore
+    plan: basic-256mb
     ipAllowList: []
