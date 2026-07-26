@@ -1,24 +1,21 @@
 # SeatPulse -- Render Blueprint
 #
-# Resources declared:
-#   - one Native Python web service  (seatpulse-api)
-#   - one managed PostgreSQL database (seatpulse-db)
-#   - one managed Key Value service   (seatpulse-redis)
+# Resources managed by this Blueprint:
+#   - one Native Python web service (seatpulse-api)
 #
-# All three services are in the same region (Singapore) and communicate via
-# Render's internal networking.
+# External services (provisioned and managed outside Render):
+#   - Neon PostgreSQL  -- supply DATABASE_URL via sync: false
+#   - Upstash Redis    -- supply REDIS_URL via sync: false
 #
-# IMPORTANT: preDeployCommand requires a paid web-service plan.
-# This Blueprint intentionally uses Starter so Alembic migrations run before
-# every deployment. Free web services do not support pre-deploy commands,
-# one-off jobs, or shell access.
+# IMPORTANT: preDeployCommand requires the Starter (or higher) web-service plan.
+# Free web services do not support pre-deploy commands.
 #
 # Secrets that must be set manually in the Render dashboard (never hardcode):
+#   DATABASE_URL      -- Neon connection string (postgresql://...?sslmode=require)
+#   REDIS_URL         -- Upstash TLS URL (rediss://...)
 #   JWT_SECRET_KEY    -- generate: python -c "import secrets; print(secrets.token_hex(32))"
 #   RATE_LIMIT_SECRET -- generate: python -c "import secrets; print(secrets.token_hex(32))"
 #   ALLOWED_ORIGINS   -- set after the frontend URL is known
-#
-# DATABASE_URL and REDIS_URL are injected automatically from the linked services.
 
 services:
   - type: web
@@ -35,14 +32,9 @@ services:
     preDeployCommand: alembic upgrade head
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: seatpulse-db
-          property: connectionString
+        sync: false          # Neon connection string -- set in Render dashboard.
       - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: seatpulse-redis
-          property: connectionString
+        sync: false          # Upstash TLS URL -- set in Render dashboard.
       - key: JWT_SECRET_KEY
         sync: false          # Must be set manually in the Render dashboard.
       - key: RATE_LIMIT_SECRET
@@ -71,19 +63,3 @@ services:
         value: "seatpulse-api"
       - key: JWT_AUDIENCE
         value: "seatpulse-web"
-
-  - type: keyvalue
-    name: seatpulse-redis
-    region: singapore
-    plan: starter
-    maxmemoryPolicy: allkeys-lru
-    persistenceMode: journal-snapshot
-    ipAllowList: []
-
-databases:
-  - name: seatpulse-db
-    databaseName: seatpulse
-    user: seatpulse
-    region: singapore
-    plan: basic-256mb
-    ipAllowList: []

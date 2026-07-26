@@ -21,7 +21,11 @@ _DEMO_HIDDEN_OPERATIONS: list[tuple[str, str]] = [
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if settings.cache_enabled:
-        client = redis_lib.Redis.from_url(settings.redis_url)
+        client = redis_lib.Redis.from_url(
+            settings.redis_url,
+            socket_connect_timeout=5,
+            socket_timeout=5,
+        )
         cache_svc.init_redis(client)
     yield
     cache_svc.close_redis()
