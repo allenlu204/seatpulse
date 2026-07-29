@@ -228,15 +228,26 @@ def cancel_reservation(db: Session, reservation_id: UUID) -> Reservation:
     return reservation
 
 
-def get_reservations_for_owner(db: Session, owner_id: UUID) -> list[Reservation]:
-    return (
+def get_reservations_for_owner(
+    db: Session, owner_id: UUID, status: str | None = None
+) -> list[Reservation]:
+    q = (
         db.query(Reservation)
         .options(joinedload(Reservation.slot))
         .filter(Reservation.customer_id == owner_id)
-        .order_by(Reservation.created_at.desc(), Reservation.id.desc())
-        .limit(100)
-        .all()
     )
+    if status is not None:
+        q = q.filter(Reservation.status == status)
+    if status == "pending_confirmation":
+        # expires_at ASC NULLS LAST (PostgreSQL default for ASC), then stable tiebreak
+        q = q.order_by(
+            Reservation.expires_at.asc(),
+            Reservation.created_at.asc(),
+            Reservation.id.asc(),
+        )
+    else:
+        q = q.order_by(Reservation.created_at.desc(), Reservation.id.desc())
+    return q.limit(100).all()
 
 
 def cancel_reservation_for_owner(

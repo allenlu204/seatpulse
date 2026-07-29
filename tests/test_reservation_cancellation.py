@@ -27,7 +27,7 @@ def _create_reservation(client: TestClient, slot_id: str, customer_id: str | Non
         json={"slot_id": slot_id, "customer_id": customer_id},
     )
     assert resp.status_code == 201, resp.json()
-    return resp.json()
+    return resp.json()["reservation"]
 
 
 def _cancel(client: TestClient, reservation_id: str):
@@ -104,7 +104,7 @@ def test_cancel_frees_slot_capacity(slot: RestaurantSlot, client: TestClient, db
         json={"slot_id": slot_id, "customer_id": second_customer},
     )
     assert second.status_code == 201
-    assert second.json()["status"] == "confirmed"
+    assert second.json()["reservation"]["status"] == "confirmed"
 
     # DB correctness: exactly 1 confirmed reservation for this slot.
     # Cancelled first reservation must not be counted.

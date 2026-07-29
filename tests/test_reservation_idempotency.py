@@ -50,11 +50,11 @@ def test_idempotency_replay_returns_existing_reservation(
 
     first = client.post("/reservations", json=payload)
     assert first.status_code == 201
-    assert first.json()["status"] == "confirmed"
+    assert first.json()["reservation"]["status"] == "confirmed"
 
     second = client.post("/reservations", json=payload)
     assert second.status_code == 200
-    assert second.json()["id"] == first.json()["id"]
+    assert second.json()["reservation"]["id"] == first.json()["reservation"]["id"]
 
 
 def test_idempotency_key_conflict_for_different_slot(
@@ -96,4 +96,4 @@ def test_reservation_without_idempotency_key_still_works(
         },
     )
     assert resp.status_code == 201
-    assert resp.json()["status"] == "confirmed"
+    assert resp.json()["reservation"]["status"] == "confirmed"

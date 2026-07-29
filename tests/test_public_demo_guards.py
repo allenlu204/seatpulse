@@ -51,7 +51,7 @@ class TestDefaultModePreservesRoutes:
             "customer_id": str(uuid.uuid4()),
         })
         assert reservation_resp.status_code == 201
-        rid = reservation_resp.json()["id"]
+        rid = reservation_resp.json()["reservation"]["id"]
         cancel_resp = client.post(f"/reservations/{rid}/cancel")
         assert cancel_resp.status_code == 200
 
@@ -143,7 +143,7 @@ class TestRuntimeGuards:
             "customer_id": str(uuid.uuid4()),
         })
         assert reservation_resp.status_code == 201
-        rid = reservation_resp.json()["id"]
+        rid = reservation_resp.json()["reservation"]["id"]
         monkeypatch.setattr(app_config.settings, "legacy_id_cancel_enabled", False)
         cancel_resp = client.post(f"/reservations/{rid}/cancel")
         assert cancel_resp.status_code == 404
@@ -154,7 +154,7 @@ class TestRuntimeGuards:
             "customer_id": str(uuid.uuid4()),
         })
         assert reservation_resp.status_code == 201
-        token = reservation_resp.json()["public_lookup_token"]
+        token = reservation_resp.json()["reservation"]["public_lookup_token"]
         monkeypatch.setattr(app_config.settings, "legacy_id_cancel_enabled", False)
         cancel_resp = client.post(f"/reservation-lookup/{token}/cancel")
         assert cancel_resp.status_code == 200

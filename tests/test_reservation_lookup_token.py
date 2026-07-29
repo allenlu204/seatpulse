@@ -66,7 +66,7 @@ def _create(client: TestClient, slot_id: str, *, allow_waitlist: bool = False,
         payload["idempotency_key"] = idempotency_key
     resp = client.post("/reservations", json=payload)
     assert resp.status_code in (200, 201), resp.json()
-    return resp.json()
+    return resp.json()["reservation"]
 
 
 def _lookup(client: TestClient, token: str):
@@ -105,7 +105,7 @@ def test_create_ignores_client_supplied_token(slot: RestaurantSlot, client: Test
     }
     resp = client.post("/reservations", json=payload)
     assert resp.status_code == 201
-    body = resp.json()
+    body = resp.json()["reservation"]
     # Token must be backend-generated, not the client-supplied value.
     assert body["public_lookup_token"] != forged_token
 
@@ -120,7 +120,7 @@ def test_lookup_by_token_returns_reservation(slot: RestaurantSlot, client: TestC
 
     resp = _lookup(client, token)
     assert resp.status_code == 200
-    body = resp.json()
+    body = resp.json()["reservation"]
     assert body["id"] == r["id"]
     assert body["public_lookup_token"] == token
     assert body["status"] == r["status"]
@@ -147,7 +147,7 @@ def test_token_cancel_confirmed(slot: RestaurantSlot, client: TestClient):
 
     resp = _token_cancel(client, token)
     assert resp.status_code == 200
-    body = resp.json()
+    body = resp.json()["reservation"]
     assert body["id"] == r["id"]
     assert body["status"] == "cancelled"
     assert body["cancelled_at"] is not None
@@ -177,7 +177,7 @@ def test_token_cancel_confirmed_promotes_oldest_waitlisted(
     # Cancel the first confirmed reservation via its token.
     resp = _token_cancel(client, c1["public_lookup_token"])
     assert resp.status_code == 200
-    assert resp.json()["status"] == "cancelled"
+    assert resp.json()["reservation"]["status"] == "cancelled"
 
     # The oldest waitlisted entry (w1) must now be confirmed.
     db.expire_all()
@@ -207,7 +207,7 @@ def test_token_cancel_waitlisted_no_promotion(
     # Cancel the waitlisted guest via token — must not change confirmed.
     resp = _token_cancel(client, waitlisted["public_lookup_token"])
     assert resp.status_code == 200
-    assert resp.json()["status"] == "cancelled"
+    assert resp.json()["reservation"]["status"] == "cancelled"
 
     # The confirmed reservation is unchanged.
     db.expire_all()
@@ -235,14 +235,14 @@ def test_token_cancel_already_cancelled_is_idempotent(
 
     first = _token_cancel(client, token)
     assert first.status_code == 200
-    assert first.json()["status"] == "cancelled"
-    cancelled_at_first = first.json()["cancelled_at"]
+    assert first.json()["reservation"]["status"] == "cancelled"
+    cancelled_at_first = first.json()["reservation"]["cancelled_at"]
 
     second = _token_cancel(client, token)
     assert second.status_code == 200
-    assert second.json()["status"] == "cancelled"
+    assert second.json()["reservation"]["status"] == "cancelled"
     # cancelled_at must not change on repeated cancel.
-    assert second.json()["cancelled_at"] == cancelled_at_first
+    assert second.json()["reservation"]["cancelled_at"] == cancelled_at_first
 
 
 # ---------------------------------------------------------------------------
@@ -275,8 +275,8 @@ def test_idempotency_replay_returns_same_token(slot: RestaurantSlot, client: Tes
     assert second.status_code == 200
     second_body = second.json()
 
-    assert second_body["id"] == first_body["id"]
-    assert second_body["public_lookup_token"] == first_body["public_lookup_token"]
+    assert second_body["reservation"]["id"] == first_body["reservation"]["id"]
+    assert second_body["reservation"]["public_lookup_token"] == first_body["reservation"]["public_lookup_token"]
 
 
 # ---------------------------------------------------------------------------

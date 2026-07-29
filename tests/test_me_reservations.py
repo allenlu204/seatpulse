@@ -120,7 +120,7 @@ def test_authenticated_create_returns_201(client: TestClient, slot: RestaurantSl
     try:
         resp = _me_create(client, token, slot.id)
         assert resp.status_code == 201
-        body = resp.json()
+        body = resp.json()["reservation"]
         assert body["status"] == "confirmed"
         assert "id" in body
         assert "slot_id" in body
@@ -134,7 +134,7 @@ def test_authenticated_create_injects_customer_id_from_token(client: TestClient,
         resp = _me_create(client, token, slot.id)
         assert resp.status_code == 201
         user = db.query(User).filter(User.email == email).first()
-        reservation = db.get(Reservation, UUID(resp.json()["id"]))
+        reservation = db.get(Reservation, UUID(resp.json()["reservation"]["id"]))
         assert reservation.customer_id == user.id
     finally:
         _cleanup_user(email)
@@ -158,7 +158,7 @@ def test_create_response_omits_sensitive_fields(client: TestClient, slot: Restau
     try:
         resp = _me_create(client, token, slot.id)
         assert resp.status_code == 201
-        body = resp.json()
+        body = resp.json()["reservation"]
         assert "public_lookup_token" not in body
         assert "customer_id" not in body
         assert "idempotency_key" not in body
@@ -179,11 +179,11 @@ def test_member_list_user_sees_only_own_reservations(client: TestClient, slot: R
 
         list_a = _me_list(client, token_a)
         assert list_a.status_code == 200
-        assert len(list_a.json()) == 1
+        assert len(list_a.json()["items"]) == 1
 
         list_b = _me_list(client, token_b)
         assert list_b.status_code == 200
-        assert len(list_b.json()) == 0
+        assert len(list_b.json()["items"]) == 0
     finally:
         _cleanup_user(email_a)
         _cleanup_user(email_b)
@@ -197,23 +197,23 @@ def test_member_list_includes_all_statuses(client: TestClient, slot: RestaurantS
     try:
         # confirmed: User A on slot2
         rc = _me_create(client, token_a, slot2.id)
-        assert rc.json()["status"] == "confirmed"
+        assert rc.json()["reservation"]["status"] == "confirmed"
 
         # cancelled: User A on slot3 → create → cancel
         rx = _me_create(client, token_a, slot3.id)
-        assert rx.json()["status"] == "confirmed"
-        _me_cancel(client, token_a, rx.json()["id"])
+        assert rx.json()["reservation"]["status"] == "confirmed"
+        _me_cancel(client, token_a, rx.json()["reservation"]["id"])
 
         # waitlisted: User B fills fixture slot; User A joins
         _me_create(client, token_b, slot.id)
         rw = _me_create(client, token_a, slot.id, allow_waitlist=True)
-        assert rw.json()["status"] == "waitlisted"
+        assert rw.json()["reservation"]["status"] == "waitlisted"
 
         resp = _me_list(client, token_a)
         assert resp.status_code == 200
-        statuses = {item["status"] for item in resp.json()}
+        statuses = {item["status"] for item in resp.json()["items"]}
         assert statuses == {"confirmed", "waitlisted", "cancelled"}
-        assert len(resp.json()) == 3
+        assert len(resp.json()["items"]) == 3
     finally:
         _drop_slot(db, slot2, rest2)
         _drop_slot(db, slot3, rest3)
@@ -227,7 +227,7 @@ def test_list_response_omits_sensitive_fields(client: TestClient, slot: Restaura
         _me_create(client, token, slot.id)
         resp = _me_list(client, token)
         assert resp.status_code == 200
-        for item in resp.json():
+        for item in resp.json()["items"]:
             assert "public_lookup_token" not in item
             assert "customer_id" not in item
             assert "idempotency_key" not in item
@@ -241,7 +241,7 @@ def test_list_ordering_newest_first(client: TestClient, slot: RestaurantSlot):
         # r1: create then cancel (frees the slot)
         r1 = _me_create(client, token, slot.id)
         assert r1.status_code == 201
-        _me_cancel(client, token, r1.json()["id"])
+        _me_cancel(client, token, r1.json()["reservation"]["id"])
 
         # r2: create again (slot is free after cancel)
         r2 = _me_create(client, token, slot.id)
@@ -249,13 +249,13 @@ def test_list_ordering_newest_first(client: TestClient, slot: RestaurantSlot):
 
         resp = _me_list(client, token)
         assert resp.status_code == 200
-        items = resp.json()
+        items = resp.json()["items"]
         assert len(items) == 2
 
         timestamps = [datetime.fromisoformat(item["created_at"]) for item in items]
         assert timestamps == sorted(timestamps, reverse=True), "List not in newest-first order"
         # r2 was created last so appears first
-        assert items[0]["id"] == r2.json()["id"]
+        assert items[0]["id"] == r2.json()["reservation"]["id"]
     finally:
         _cleanup_user(email)
 
@@ -286,7 +286,7 @@ def test_member_list_no_n_plus_1_query(client: TestClient, db: Session):
             sa_event.remove(engine, "before_cursor_execute", _count)
 
         assert resp.status_code == 200
-        assert len(resp.json()) == n
+        assert len(resp.json()["items"]) == n
         # joinedload path: 2 queries (user lookup + reservation JOIN slot)
         # N+1 path:       n+2 queries (user + reservations + n slot selects)
         assert query_count[0] < n + 2, (
@@ -310,14 +310,14 @@ def test_cross_user_cancel_returns_404(client: TestClient, slot: RestaurantSlot)
     try:
         ra = _me_create(client, token_a, slot.id)
         assert ra.status_code == 201
-        rid = ra.json()["id"]
+        rid = ra.json()["reservation"]["id"]
 
         resp = _me_cancel(client, token_b, rid)
         assert resp.status_code == 404
 
         # User A's reservation is unchanged
         list_a = _me_list(client, token_a)
-        assert list_a.json()[0]["status"] == "confirmed"
+        assert list_a.json()["items"][0]["status"] == "confirmed"
     finally:
         _cleanup_user(email_a)
         _cleanup_user(email_b)
@@ -340,11 +340,11 @@ def test_nonexistent_reservation_cancel_returns_404(client: TestClient):
 def test_own_confirmed_cancel(client: TestClient, slot: RestaurantSlot):
     email, token = _register_and_login(client)
     try:
-        rid = _me_create(client, token, slot.id).json()["id"]
+        rid = _me_create(client, token, slot.id).json()["reservation"]["id"]
         resp = _me_cancel(client, token, rid)
         assert resp.status_code == 200
-        assert resp.json()["status"] == "cancelled"
-        assert resp.json()["cancelled_at"] is not None
+        assert resp.json()["reservation"]["status"] == "cancelled"
+        assert resp.json()["reservation"]["cancelled_at"] is not None
     finally:
         _cleanup_user(email)
 
@@ -355,11 +355,11 @@ def test_own_waitlisted_cancel(client: TestClient, slot: RestaurantSlot):
     try:
         _me_create(client, token_fill, slot.id)
         r = _me_create(client, token, slot.id, allow_waitlist=True)
-        assert r.json()["status"] == "waitlisted"
+        assert r.json()["reservation"]["status"] == "waitlisted"
 
-        resp = _me_cancel(client, token, r.json()["id"])
+        resp = _me_cancel(client, token, r.json()["reservation"]["id"])
         assert resp.status_code == 200
-        assert resp.json()["status"] == "cancelled"
+        assert resp.json()["reservation"]["status"] == "cancelled"
     finally:
         _cleanup_user(email)
         _cleanup_user(email_fill)
@@ -368,12 +368,12 @@ def test_own_waitlisted_cancel(client: TestClient, slot: RestaurantSlot):
 def test_own_cancel_is_idempotent(client: TestClient, slot: RestaurantSlot):
     email, token = _register_and_login(client)
     try:
-        rid = _me_create(client, token, slot.id).json()["id"]
+        rid = _me_create(client, token, slot.id).json()["reservation"]["id"]
         r1 = _me_cancel(client, token, rid)
         assert r1.status_code == 200
         r2 = _me_cancel(client, token, rid)
         assert r2.status_code == 200
-        assert r2.json()["status"] == "cancelled"
+        assert r2.json()["reservation"]["status"] == "cancelled"
     finally:
         _cleanup_user(email)
 
@@ -388,14 +388,14 @@ def test_cancel_confirmed_promotes_waitlisted(client: TestClient, slot: Restaura
     email_b, token_b = _register_and_login(client)
     try:
         ra = _me_create(client, token_a, slot.id)
-        assert ra.json()["status"] == "confirmed"
+        assert ra.json()["reservation"]["status"] == "confirmed"
 
         rb = _me_create(client, token_b, slot.id, allow_waitlist=True)
-        assert rb.json()["status"] == "waitlisted"
+        assert rb.json()["reservation"]["status"] == "waitlisted"
 
-        _me_cancel(client, token_a, ra.json()["id"])
+        _me_cancel(client, token_a, ra.json()["reservation"]["id"])
 
-        rb_db = db.get(Reservation, UUID(rb.json()["id"]))
+        rb_db = db.get(Reservation, UUID(rb.json()["reservation"]["id"]))
         db.refresh(rb_db)
         assert rb_db.status == "confirmed"
 
@@ -441,8 +441,8 @@ def test_idempotency_replay_returns_same_reservation(client: TestClient, slot: R
 
         r2 = _me_create(client, token, slot.id, idempotency_key="idem-abc")
         assert r2.status_code == 200
-        assert r2.json()["id"] == r1.json()["id"]
-        assert r2.json()["status"] == r1.json()["status"]
+        assert r2.json()["reservation"]["id"] == r1.json()["reservation"]["id"]
+        assert r2.json()["reservation"]["status"] == r1.json()["reservation"]["status"]
     finally:
         _cleanup_user(email)
 
@@ -458,7 +458,7 @@ def test_idempotency_replay_precedes_duplicate_active_check(client: TestClient, 
         # With the same key it must be 200 replay.
         r2 = _me_create(client, token, slot.id, idempotency_key="pre-check-key")
         assert r2.status_code == 200
-        assert r2.json()["id"] == r1.json()["id"]
+        assert r2.json()["reservation"]["id"] == r1.json()["reservation"]["id"]
     finally:
         _cleanup_user(email)
 
@@ -494,12 +494,12 @@ def test_different_users_same_slot_not_treated_as_duplicates(client: TestClient,
     try:
         ra = _me_create(client, token_a, slot.id)
         assert ra.status_code == 201
-        assert ra.json()["status"] == "confirmed"
+        assert ra.json()["reservation"]["status"] == "confirmed"
 
         # B is a different customer — not a duplicate; slot is full so B is waitlisted
         rb = _me_create(client, token_b, slot.id, allow_waitlist=True)
         assert rb.status_code == 201
-        assert rb.json()["status"] == "waitlisted"
+        assert rb.json()["reservation"]["status"] == "waitlisted"
     finally:
         _cleanup_user(email_a)
         _cleanup_user(email_b)
@@ -685,7 +685,7 @@ def test_concurrent_identical_idempotency_replay_deterministic(
             f"Expected {n - 1} × 200 (replay); got: {codes}"
         )
 
-        ids = {r.json()["id"] for r in results}
+        ids = {r.json()["reservation"]["id"] for r in results}
         assert len(ids) == 1, (
             f"All responses must share the same reservation id; got {len(ids)}: {ids}"
         )
