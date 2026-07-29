@@ -26,6 +26,10 @@ class Reservation(Base):
         unique=True,
         default=_generate_lookup_token,
     )
+    expires_at = Column(TIMESTAMP(timezone=True), nullable=True)
+    confirmed_at = Column(TIMESTAMP(timezone=True), nullable=True)
+    promoted_from_waitlist_at = Column(TIMESTAMP(timezone=True), nullable=True)
+    cancellation_reason = Column(String(64), nullable=True)
     created_at = Column(TIMESTAMP(timezone=True), server_default=text("NOW()"), nullable=False)
     updated_at = Column(TIMESTAMP(timezone=True), server_default=text("NOW()"), nullable=False)
     cancelled_at = Column(TIMESTAMP(timezone=True), nullable=True)
