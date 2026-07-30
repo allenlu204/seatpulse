@@ -121,7 +121,7 @@ def test_authenticated_create_returns_201(client: TestClient, slot: RestaurantSl
         resp = _me_create(client, token, slot.id)
         assert resp.status_code == 201
         body = resp.json()["reservation"]
-        assert body["status"] == "confirmed"
+        assert body["status"] == "pending_confirmation"
         assert "id" in body
         assert "slot_id" in body
     finally:
@@ -195,13 +195,13 @@ def test_member_list_includes_all_statuses(client: TestClient, slot: RestaurantS
     slot2, rest2 = _make_slot(db, capacity=1)
     slot3, rest3 = _make_slot(db, capacity=1)
     try:
-        # confirmed: User A on slot2
+        # pending_confirmation: User A on slot2
         rc = _me_create(client, token_a, slot2.id)
-        assert rc.json()["reservation"]["status"] == "confirmed"
+        assert rc.json()["reservation"]["status"] == "pending_confirmation"
 
         # cancelled: User A on slot3 → create → cancel
         rx = _me_create(client, token_a, slot3.id)
-        assert rx.json()["reservation"]["status"] == "confirmed"
+        assert rx.json()["reservation"]["status"] == "pending_confirmation"
         _me_cancel(client, token_a, rx.json()["reservation"]["id"])
 
         # waitlisted: User B fills fixture slot; User A joins
@@ -212,7 +212,7 @@ def test_member_list_includes_all_statuses(client: TestClient, slot: RestaurantS
         resp = _me_list(client, token_a)
         assert resp.status_code == 200
         statuses = {item["status"] for item in resp.json()["items"]}
-        assert statuses == {"confirmed", "waitlisted", "cancelled"}
+        assert statuses == {"pending_confirmation", "waitlisted", "cancelled"}
         assert len(resp.json()["items"]) == 3
     finally:
         _drop_slot(db, slot2, rest2)
@@ -317,7 +317,7 @@ def test_cross_user_cancel_returns_404(client: TestClient, slot: RestaurantSlot)
 
         # User A's reservation is unchanged
         list_a = _me_list(client, token_a)
-        assert list_a.json()["items"][0]["status"] == "confirmed"
+        assert list_a.json()["items"][0]["status"] == "pending_confirmation"
     finally:
         _cleanup_user(email_a)
         _cleanup_user(email_b)
@@ -387,13 +387,21 @@ def test_cancel_confirmed_promotes_waitlisted(client: TestClient, slot: Restaura
     email_a, token_a = _register_and_login(client)
     email_b, token_b = _register_and_login(client)
     try:
-        ra = _me_create(client, token_a, slot.id)
-        assert ra.json()["reservation"]["status"] == "confirmed"
+        # Seed a confirmed reservation owned by user A directly — creation API returns pending_confirmation.
+        user_a = db.query(User).filter(User.email == email_a).first()
+        confirmed_ra = Reservation(
+            slot_id=slot.id,
+            customer_id=user_a.id,
+            status="confirmed",
+        )
+        db.add(confirmed_ra)
+        db.commit()
+        db.refresh(confirmed_ra)
 
         rb = _me_create(client, token_b, slot.id, allow_waitlist=True)
         assert rb.json()["reservation"]["status"] == "waitlisted"
 
-        _me_cancel(client, token_a, ra.json()["reservation"]["id"])
+        _me_cancel(client, token_a, str(confirmed_ra.id))
 
         rb_db = db.get(Reservation, UUID(rb.json()["reservation"]["id"]))
         db.refresh(rb_db)
@@ -494,7 +502,7 @@ def test_different_users_same_slot_not_treated_as_duplicates(client: TestClient,
     try:
         ra = _me_create(client, token_a, slot.id)
         assert ra.status_code == 201
-        assert ra.json()["reservation"]["status"] == "confirmed"
+        assert ra.json()["reservation"]["status"] == "pending_confirmation"
 
         # B is a different customer — not a duplicate; slot is full so B is waitlisted
         rb = _me_create(client, token_b, slot.id, allow_waitlist=True)
@@ -546,7 +554,7 @@ def test_concurrent_same_user_create(client: TestClient, slot: RestaurantSlot, d
                 .filter(
                     Reservation.slot_id == slot.id,
                     Reservation.customer_id == user.id,
-                    Reservation.status.in_(["confirmed", "waitlisted"]),
+                    Reservation.status.in_(["pending_confirmation", "confirmed", "waitlisted"]),
                 )
                 .count()
             )
@@ -592,9 +600,12 @@ def test_concurrent_different_user_contention(client: TestClient, db: Session):
         assert len(controlled) == n_users, f"Uncontrolled codes: {codes}"
 
         with Session(engine) as check_db:
-            confirmed_count = (
+            occupied_count = (
                 check_db.query(Reservation)
-                .filter(Reservation.slot_id == slot.id, Reservation.status == "confirmed")
+                .filter(
+                    Reservation.slot_id == slot.id,
+                    Reservation.status.in_(["pending_confirmation", "confirmed"]),
+                )
                 .count()
             )
             waitlisted_count = (
@@ -603,11 +614,11 @@ def test_concurrent_different_user_contention(client: TestClient, db: Session):
                 .count()
             )
 
-        assert confirmed_count <= capacity, (
-            f"Confirmed count {confirmed_count} exceeds capacity {capacity}"
+        assert occupied_count <= capacity, (
+            f"Occupied count {occupied_count} exceeds capacity {capacity}"
         )
-        assert confirmed_count + waitlisted_count == n_users, (
-            f"Total active {confirmed_count + waitlisted_count} != {n_users}"
+        assert occupied_count + waitlisted_count == n_users, (
+            f"Total active {occupied_count + waitlisted_count} != {n_users}"
         )
     finally:
         _drop_slot(db, slot, restaurant)

@@ -50,7 +50,7 @@ def test_idempotency_replay_returns_existing_reservation(
 
     first = client.post("/reservations", json=payload)
     assert first.status_code == 201
-    assert first.json()["reservation"]["status"] == "confirmed"
+    assert first.json()["reservation"]["status"] == "pending_confirmation"
 
     second = client.post("/reservations", json=payload)
     assert second.status_code == 200
@@ -96,4 +96,4 @@ def test_reservation_without_idempotency_key_still_works(
         },
     )
     assert resp.status_code == 201
-    assert resp.json()["reservation"]["status"] == "confirmed"
+    assert resp.json()["reservation"]["status"] == "pending_confirmation"

@@ -107,7 +107,7 @@ def test_concurrent_cancel_multiple_confirmed_reservations(
             json={"slot_id": slot_id, "customer_id": str(uuid.uuid4())},
         )
         assert r.status_code == 201, f"Setup failed: {r.json()}"
-        assert r.json()["reservation"]["status"] == "confirmed"
+        assert r.json()["reservation"]["status"] == "pending_confirmation"
         reservation_ids.append(r.json()["reservation"]["id"])
 
     # Fire all 10 cancel requests in parallel.
@@ -184,7 +184,7 @@ def test_concurrent_cancel_confirmed_and_waitlisted_reservations(
         json={"slot_id": slot_id, "customer_id": str(uuid.uuid4())},
     )
     assert r_a.status_code == 201
-    assert r_a.json()["reservation"]["status"] == "confirmed"
+    assert r_a.json()["reservation"]["status"] == "pending_confirmation"
     a_id: str = r_a.json()["reservation"]["id"]
 
     # Waitlisted seats (W1 .. W5, created in ascending created_at order).

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -99,13 +99,13 @@ def create_reservation(db: Session, data: ReservationCreate) -> tuple[Reservatio
             return existing, True
 
     # 3. Reject duplicate active reservation for the same customer + slot.
-    #    "active" = confirmed or waitlisted (cancelled is excluded).
+    #    "active" = pending_confirmation, confirmed, or waitlisted (cancelled excluded).
     duplicate = (
         db.query(Reservation)
         .filter(
             Reservation.slot_id == data.slot_id,
             Reservation.customer_id == data.customer_id,
-            Reservation.status.in_(["confirmed", "waitlisted"]),
+            Reservation.status.in_(["pending_confirmation", "confirmed", "waitlisted"]),
         )
         .first()
     )
@@ -115,18 +115,20 @@ def create_reservation(db: Session, data: ReservationCreate) -> tuple[Reservatio
             detail="duplicate_active_reservation",
         )
 
-    # 4. Count confirmed reservations while holding the slot lock.
-    confirmed_count = (
+    # 4. Count occupied reservations (pending_confirmation + confirmed) while holding the slot lock.
+    occupied_count = (
         db.query(Reservation)
         .filter(
             Reservation.slot_id == data.slot_id,
-            Reservation.status == "confirmed",
+            Reservation.status.in_(["pending_confirmation", "confirmed"]),
         )
         .count()
     )
 
-    if confirmed_count < slot.capacity:
-        new_status = "confirmed"
+    if occupied_count < slot.capacity:
+        creation_time = datetime.now(timezone.utc)
+        new_status = "pending_confirmation"
+        expires_at = creation_time + timedelta(minutes=30)
     elif data.allow_waitlist:
         # Slot is full; check waitlist capacity before adding to the queue.
         waitlist_count = (
@@ -143,6 +145,7 @@ def create_reservation(db: Session, data: ReservationCreate) -> tuple[Reservatio
                 detail="waitlist_full",
             )
         new_status = "waitlisted"
+        expires_at = None
     else:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -154,6 +157,7 @@ def create_reservation(db: Session, data: ReservationCreate) -> tuple[Reservatio
         slot_id=data.slot_id,
         customer_id=data.customer_id,
         status=new_status,
+        expires_at=expires_at,
         idempotency_key=data.idempotency_key,
     )
     db.add(reservation)
