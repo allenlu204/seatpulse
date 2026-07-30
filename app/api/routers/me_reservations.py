@@ -9,7 +9,7 @@ import app.services.reservation as svc
 from app.api.deps import get_current_user
 from app.db import get_db
 from app.models.user import User
-from app.rate_limit.dependencies import member_cancel_rate_limit, member_reservation_rate_limit
+from app.rate_limit.dependencies import member_cancel_rate_limit, member_confirm_rate_limit, member_reservation_rate_limit
 from app.schemas.me_reservation import (
     AuthenticatedReservationCreate,
     MemberReservationEnvelopeResponse,
@@ -74,5 +74,22 @@ def cancel_my_reservation(
     reservation = svc.cancel_reservation_for_owner(db, reservation_id, current_user.id)
     return MemberReservationEnvelopeResponse(
         server_now=datetime.now(timezone.utc),
+        reservation=MemberReservationRead.model_validate(reservation),
+    )
+
+
+@router.post(
+    "/{reservation_id}/confirm",
+    response_model=MemberReservationEnvelopeResponse,
+    dependencies=[Depends(member_confirm_rate_limit)],
+)
+def confirm_my_reservation(
+    reservation_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> MemberReservationEnvelopeResponse:
+    reservation, server_now = svc.confirm_reservation_for_owner(db, reservation_id, current_user.id)
+    return MemberReservationEnvelopeResponse(
+        server_now=server_now,
         reservation=MemberReservationRead.model_validate(reservation),
     )

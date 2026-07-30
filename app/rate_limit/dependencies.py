@@ -183,3 +183,28 @@ def member_cancel_rate_limit(request: Request) -> None:
     if not auth_header:
         return
     _enforce(_user_key("member_cancel", auth_header), 60, 10)
+
+
+# ---------------------------------------------------------------------------
+# Member confirm: POST /me/reservations/{id}/confirm
+#   10 per authenticated user per minute  (mirrors Member Cancel policy)
+# ---------------------------------------------------------------------------
+
+def member_confirm_rate_limit(request: Request) -> None:
+    if not settings.rate_limit_enabled:
+        return
+    auth_header = request.headers.get("authorization", "")
+    if not auth_header:
+        return
+    _enforce(_user_key("member_confirm", auth_header), 60, 10)
+
+
+# ---------------------------------------------------------------------------
+# Lookup confirm: POST /reservation-lookup/{token}/confirm
+#   5 per token fingerprint per 5 minutes  (mirrors Lookup Cancel policy)
+# ---------------------------------------------------------------------------
+
+def lookup_confirm_rate_limit(public_lookup_token: str, request: Request) -> None:
+    if not settings.rate_limit_enabled:
+        return
+    _enforce(_token_key("lookup_confirm", public_lookup_token), 300, 5)

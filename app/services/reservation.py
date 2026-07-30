@@ -271,3 +271,81 @@ def cancel_reservation_for_owner(
             detail="reservation_not_found",
         )
     return cancel_reservation(db, reservation_id)
+
+
+def confirm_reservation(db: Session, reservation_id: UUID, owner_id: UUID | None) -> tuple[Reservation, datetime]:
+    """
+    Confirm a pending_confirmation reservation.
+
+    owner_id is the authenticated member's UUID; pass None for guest (token-based) confirms.
+    Returns (reservation, server_now) so the caller can build a consistent envelope.
+
+    Transaction order:
+    1. Ownership pre-read — 404 if reservation absent or not owned.
+    2. Acquire slot-level row lock (same convention as create/cancel).
+    3. Re-read reservation under lock.
+    4. Generate one authoritative server_now.
+    5. Evaluate state: confirmed-replay → pending-expiry → pending-success → non-confirmable.
+    6. Commit (releases lock).
+    7. Refresh and return.
+    """
+    # 1. Pre-lock read — establishes reservation exists and ownership.
+    q = db.query(Reservation).filter(Reservation.id == reservation_id)
+    if owner_id is not None:
+        q = q.filter(Reservation.customer_id == owner_id)
+    reservation = q.first()
+    if reservation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="reservation_not_found",
+        )
+
+    slot_id = reservation.slot_id
+
+    # 2. Acquire slot-level row lock — serializes against concurrent creates, cancels, confirms.
+    db.query(RestaurantSlot).filter(RestaurantSlot.id == slot_id).with_for_update().first()
+
+    # 3. Re-read reservation under lock.
+    db.refresh(reservation)
+
+    # 4. One authoritative UTC timestamp for the whole transaction.
+    server_now = datetime.now(timezone.utc)
+
+    # 5. State evaluation.
+    if reservation.status == "confirmed":
+        # Already confirmed — idempotent replay; do not alter confirmed_at.
+        return reservation, server_now
+
+    if reservation.status == "pending_confirmation":
+        if reservation.expires_at is not None and reservation.expires_at <= server_now:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"error_code": "RESERVATION_EXPIRED"},
+            )
+        # Valid transition: pending_confirmation → confirmed.
+        reservation.status = "confirmed"
+        reservation.confirmed_at = server_now
+        reservation.expires_at = None
+        reservation.updated_at = server_now
+        db.commit()
+        db.refresh(reservation)
+        return reservation, server_now
+
+    # waitlisted or cancelled — cannot be confirmed directly.
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={"error_code": "RESERVATION_NOT_CONFIRMABLE"},
+    )
+
+
+def confirm_reservation_for_owner(
+    db: Session, reservation_id: UUID, owner_id: UUID
+) -> tuple[Reservation, datetime]:
+    """Member-authenticated confirm: ownership enforced by owner_id filter."""
+    return confirm_reservation(db, reservation_id, owner_id)
+
+
+def confirm_by_lookup_token(db: Session, token: str) -> tuple[Reservation, datetime]:
+    """Guest confirm: authorization is the possession of the correct lookup token."""
+    reservation = get_by_lookup_token(db, token)
+    return confirm_reservation(db, reservation.id, None)

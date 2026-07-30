@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 import app.services.reservation as svc
 from app.db import get_db
-from app.rate_limit.dependencies import lookup_cancel_rate_limit, lookup_read_rate_limit
+from app.rate_limit.dependencies import lookup_cancel_rate_limit, lookup_confirm_rate_limit, lookup_read_rate_limit
 from app.schemas.reservation import ReservationEnvelopeResponse, ReservationRead
 
 router = APIRouter(prefix="/reservation-lookup", tags=["reservation-lookup"])
@@ -37,5 +37,20 @@ def cancel_by_token(
     reservation = svc.cancel_by_lookup_token(db, public_lookup_token)
     return ReservationEnvelopeResponse(
         server_now=datetime.now(timezone.utc),
+        reservation=ReservationRead.model_validate(reservation),
+    )
+
+
+@router.post(
+    "/{public_lookup_token}/confirm",
+    response_model=ReservationEnvelopeResponse,
+    dependencies=[Depends(lookup_confirm_rate_limit)],
+)
+def confirm_by_token(
+    public_lookup_token: str, db: Session = Depends(get_db)
+) -> ReservationEnvelopeResponse:
+    reservation, server_now = svc.confirm_by_lookup_token(db, public_lookup_token)
+    return ReservationEnvelopeResponse(
+        server_now=server_now,
         reservation=ReservationRead.model_validate(reservation),
     )
