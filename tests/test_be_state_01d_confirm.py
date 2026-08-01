@@ -274,9 +274,15 @@ def test_member_confirm_expired_clearly_past_returns_409(
         _cleanup_user(email)
 
 
-def test_member_confirm_expired_performs_no_mutation(
+def test_member_confirm_expired_commits_cancellation(
     client: TestClient, slot: RestaurantSlot, db: Session
 ):
+    """Expired confirm commits the expiration transition (status→cancelled) before raising 409.
+
+    BE-EXP-01: the old behaviour (no mutation) was a bug — the reservation stayed as
+    pending_confirmation after the 409, which left stale rows indefinitely.  The new
+    contract commits the cancellation durably so the slot is freed for the next caller.
+    """
     email, token = _register_and_login(client)
     try:
         rid = _me_create(client, token, slot.id).json()["reservation"]["id"]
@@ -289,7 +295,8 @@ def test_member_confirm_expired_performs_no_mutation(
 
         db.expire_all()
         r = db.get(Reservation, UUID(rid))
-        assert r.status == "pending_confirmation", f"status mutated to {r.status}"
+        assert r.status == "cancelled", f"Expected cancelled, got {r.status}"
+        assert r.cancellation_reason == "confirmation_expired"
         assert r.confirmed_at is None
     finally:
         _cleanup_user(email)

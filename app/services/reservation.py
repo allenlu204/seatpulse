@@ -1,3 +1,4 @@
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
@@ -9,8 +10,22 @@ from app.models.reservation import Reservation
 from app.models.restaurant import RestaurantSlot
 from app.schemas.reservation import ReservationCreate
 
+
 # ---------------------------------------------------------------------------
-# Helpers
+# Result type for batch expiration
+# ---------------------------------------------------------------------------
+
+@dataclass
+class ExpirationResult:
+    scanned_slots: int = 0
+    expired_reservations: int = 0
+    promoted_reservations: int = 0
+    skipped_candidates: int = 0
+    failures: int = 0
+
+
+# ---------------------------------------------------------------------------
+# Internal helpers
 # ---------------------------------------------------------------------------
 
 def _find_by_idempotency_key(
@@ -26,8 +41,87 @@ def _find_by_idempotency_key(
     )
 
 
-def get_by_lookup_token(db: Session, token: str) -> Reservation:
-    """Return the reservation for the given public_lookup_token, or raise 404."""
+def _promote_one_waitlisted(db: Session, slot_id: UUID, server_now: datetime) -> bool:
+    """
+    Promote the oldest waitlisted reservation for slot_id to pending_confirmation.
+    Must be called while the slot row lock is held.
+    Returns True when a promotion occurred.
+    """
+    candidate = (
+        db.query(Reservation)
+        .filter(Reservation.slot_id == slot_id, Reservation.status == "waitlisted")
+        .order_by(Reservation.created_at.asc(), Reservation.id.asc())
+        .first()
+    )
+    if candidate is not None and candidate.status == "waitlisted":
+        candidate.status = "pending_confirmation"
+        candidate.expires_at = server_now + timedelta(minutes=180)
+        candidate.promoted_from_waitlist_at = server_now
+        candidate.confirmed_at = None
+        candidate.cancellation_reason = None
+        candidate.updated_at = server_now
+        return True
+    return False
+
+
+def _expire_if_overdue(db: Session, reservation: Reservation) -> Reservation:
+    """
+    If the reservation is a pending_confirmation past its expires_at deadline,
+    expire it under the slot lock, attempt one FIFO promotion, commit, and
+    return the refreshed (cancelled) state.
+
+    Safe to call from read endpoints: re-checks the condition under the lock
+    to prevent double-expiry from concurrent requests.
+    """
+    if reservation.status != "pending_confirmation" or reservation.expires_at is None:
+        return reservation
+    server_now = datetime.now(timezone.utc)
+    if reservation.expires_at > server_now:
+        return reservation
+
+    slot_id = reservation.slot_id
+    db.query(RestaurantSlot).filter(RestaurantSlot.id == slot_id).with_for_update().first()
+    db.refresh(reservation)
+
+    # Re-check under lock — a concurrent request may have already handled it.
+    if (
+        reservation.status != "pending_confirmation"
+        or reservation.expires_at is None
+        or reservation.expires_at > server_now
+    ):
+        return reservation
+
+    reservation.status = "cancelled"
+    reservation.cancellation_reason = "confirmation_expired"
+    reservation.cancelled_at = server_now
+    reservation.updated_at = server_now
+    _promote_one_waitlisted(db, slot_id, server_now)
+    db.commit()
+    db.refresh(reservation)
+    return reservation
+
+
+def _assert_slot_match(existing: Reservation, requested_slot_id: UUID) -> None:
+    if existing.slot_id != requested_slot_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="idempotency_key_conflict",
+        )
+
+
+# ---------------------------------------------------------------------------
+# Public read helpers
+# ---------------------------------------------------------------------------
+
+def get_by_lookup_token(
+    db: Session, token: str, *, expire_stale: bool = False
+) -> Reservation:
+    """Return the reservation for the given public_lookup_token, or raise 404.
+
+    When expire_stale=True (used by the GET lookup endpoint), an overdue
+    pending_confirmation is expired in-place before returning, so callers
+    always receive the authoritative persisted state.
+    """
     reservation = (
         db.query(Reservation)
         .filter(Reservation.public_lookup_token == token)
@@ -38,6 +132,8 @@ def get_by_lookup_token(db: Session, token: str) -> Reservation:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="reservation_not_found",
         )
+    if expire_stale:
+        reservation = _expire_if_overdue(db, reservation)
     return reservation
 
 
@@ -45,14 +141,6 @@ def cancel_by_lookup_token(db: Session, token: str) -> Reservation:
     """Look up the reservation by token then cancel it via the existing cancel logic."""
     reservation = get_by_lookup_token(db, token)
     return cancel_reservation(db, reservation.id)
-
-
-def _assert_slot_match(existing: Reservation, requested_slot_id: UUID) -> None:
-    if existing.slot_id != requested_slot_id:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="idempotency_key_conflict",
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -201,31 +289,26 @@ def cancel_reservation(db: Session, reservation_id: UUID) -> Reservation:
     if reservation.status == "cancelled":
         return reservation
 
+    now = datetime.now(timezone.utc)
     was_occupied = reservation.status in ("confirmed", "pending_confirmation")
 
-    now = datetime.now(timezone.utc)
+    # Expired pending reservations are cancelled for confirmation_expired, not user_cancelled.
+    is_expired_pending = (
+        reservation.status == "pending_confirmation"
+        and reservation.expires_at is not None
+        and reservation.expires_at <= now
+    )
+
     reservation.status = "cancelled"
     reservation.cancelled_at = now
-    reservation.cancellation_reason = "user_cancelled"
+    reservation.cancellation_reason = (
+        "confirmation_expired" if is_expired_pending else "user_cancelled"
+    )
     reservation.updated_at = now
 
     # Promote the oldest waitlisted reservation when an occupied seat is freed.
     if was_occupied:
-        candidate = (
-            db.query(Reservation)
-            .filter(
-                Reservation.slot_id == slot_id,
-                Reservation.status == "waitlisted",
-            )
-            .order_by(Reservation.created_at.asc(), Reservation.id.asc())
-            .first()
-        )
-        # Re-verify status after acquiring slot lock (design-doc race guard).
-        if candidate is not None and candidate.status == "waitlisted":
-            candidate.status = "pending_confirmation"
-            candidate.expires_at = now + timedelta(minutes=180)
-            candidate.promoted_from_waitlist_at = now
-            candidate.updated_at = now
+        _promote_one_waitlisted(db, slot_id, now)
 
     db.commit()
     db.refresh(reservation)
@@ -243,6 +326,12 @@ def get_reservations_for_owner(
     if status is not None:
         q = q.filter(Reservation.status == status)
     if status == "pending_confirmation":
+        server_now = datetime.now(timezone.utc)
+        # Exclude reservations whose confirmation deadline has already passed
+        # so stale expired rows are not presented as actionable pending.
+        q = q.filter(
+            (Reservation.expires_at == None) | (Reservation.expires_at > server_now)
+        )
         # expires_at ASC NULLS LAST (PostgreSQL default for ASC), then stable tiebreak
         q = q.order_by(
             Reservation.expires_at.asc(),
@@ -273,7 +362,9 @@ def cancel_reservation_for_owner(
     return cancel_reservation(db, reservation_id)
 
 
-def confirm_reservation(db: Session, reservation_id: UUID, owner_id: UUID | None) -> tuple[Reservation, datetime]:
+def confirm_reservation(
+    db: Session, reservation_id: UUID, owner_id: UUID | None
+) -> tuple[Reservation, datetime]:
     """
     Confirm a pending_confirmation reservation.
 
@@ -285,9 +376,12 @@ def confirm_reservation(db: Session, reservation_id: UUID, owner_id: UUID | None
     2. Acquire slot-level row lock (same convention as create/cancel).
     3. Re-read reservation under lock.
     4. Generate one authoritative server_now.
-    5. Evaluate state: confirmed-replay → pending-expiry → pending-success → non-confirmable.
-    6. Commit (releases lock).
-    7. Refresh and return.
+    5. Evaluate state:
+       - confirmed → idempotent replay (200).
+       - pending_confirmation + expired → expire, promote FIFO, commit, then raise 409.
+       - pending_confirmation + valid → confirm, commit, return.
+       - other → raise 409 RESERVATION_NOT_CONFIRMABLE.
+    6. Commit releases lock.
     """
     # 1. Pre-lock read — establishes reservation exists and ownership.
     q = db.query(Reservation).filter(Reservation.id == reservation_id)
@@ -318,6 +412,15 @@ def confirm_reservation(db: Session, reservation_id: UUID, owner_id: UUID | None
 
     if reservation.status == "pending_confirmation":
         if reservation.expires_at is not None and reservation.expires_at <= server_now:
+            # Expire the reservation, promote FIFO, commit — THEN raise 409.
+            # Committing before raising ensures the transition is durable even if
+            # the caller retries immediately or the connection drops.
+            reservation.status = "cancelled"
+            reservation.cancellation_reason = "confirmation_expired"
+            reservation.cancelled_at = server_now
+            reservation.updated_at = server_now
+            _promote_one_waitlisted(db, slot_id, server_now)
+            db.commit()
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail={"error_code": "RESERVATION_EXPIRED"},
@@ -349,3 +452,107 @@ def confirm_by_lookup_token(db: Session, token: str) -> tuple[Reservation, datet
     """Guest confirm: authorization is the possession of the correct lookup token."""
     reservation = get_by_lookup_token(db, token)
     return confirm_reservation(db, reservation.id, None)
+
+
+# ---------------------------------------------------------------------------
+# Expiration batch — used by Cron and one-shot command
+# ---------------------------------------------------------------------------
+
+def expire_pending_for_slot(
+    db: Session,
+    slot_id: UUID,
+    server_now: datetime | None = None,
+) -> tuple[int, int]:
+    """
+    Acquire the slot lock, expire every overdue pending_confirmation reservation
+    for slot_id, and promote one waitlisted row per freed seat.
+
+    Uses the provided server_now for all comparisons and timestamps so that
+    an entire batch run shares one consistent reference point.
+
+    Returns (expired_count, promoted_count).
+    Commits once when at least one row is expired; no-op otherwise.
+    """
+    slot = (
+        db.query(RestaurantSlot)
+        .filter(RestaurantSlot.id == slot_id)
+        .with_for_update()
+        .first()
+    )
+    if slot is None:
+        return 0, 0
+
+    if server_now is None:
+        server_now = datetime.now(timezone.utc)
+
+    # Select expired rows under the lock.  Newly promoted rows have
+    # expires_at = server_now + 180 min (future), so they are never included.
+    expired_rows = (
+        db.query(Reservation)
+        .filter(
+            Reservation.slot_id == slot_id,
+            Reservation.status == "pending_confirmation",
+            Reservation.expires_at <= server_now,
+        )
+        .all()
+    )
+
+    expired_count = 0
+    promoted_count = 0
+
+    for reservation in expired_rows:
+        reservation.status = "cancelled"
+        reservation.cancellation_reason = "confirmation_expired"
+        reservation.cancelled_at = server_now
+        reservation.updated_at = server_now
+        expired_count += 1
+
+        if _promote_one_waitlisted(db, slot_id, server_now):
+            promoted_count += 1
+
+    if expired_count > 0:
+        db.commit()
+
+    return expired_count, promoted_count
+
+
+def run_expiration_batch(db: Session) -> ExpirationResult:
+    """
+    Discover all slots with overdue pending_confirmation reservations and
+    process each in its own bounded transaction.
+
+    Slot IDs are sorted deterministically to produce a consistent lock-acquisition
+    order across concurrent callers, reducing deadlock probability.
+
+    Returns a structured ExpirationResult suitable for logging.
+    """
+    result = ExpirationResult()
+    server_now = datetime.now(timezone.utc)
+
+    # Candidate discovery: read-only, no locks.
+    rows = (
+        db.query(Reservation.slot_id)
+        .filter(
+            Reservation.status == "pending_confirmation",
+            Reservation.expires_at <= server_now,
+        )
+        .distinct()
+        .all()
+    )
+    slot_ids = sorted(row[0] for row in rows)
+    result.scanned_slots = len(slot_ids)
+
+    for slot_id in slot_ids:
+        try:
+            expired, promoted = expire_pending_for_slot(db, slot_id, server_now)
+            result.expired_reservations += expired
+            result.promoted_reservations += promoted
+            if expired == 0:
+                # Slot was in the candidate list but all rows were already handled
+                # by a concurrent process before we acquired the lock.
+                result.skipped_candidates += 1
+        except Exception:
+            db.rollback()
+            result.failures += 1
+
+    return result

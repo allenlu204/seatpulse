@@ -19,7 +19,7 @@ router = APIRouter(prefix="/reservation-lookup", tags=["reservation-lookup"])
 def lookup_reservation(
     public_lookup_token: str, db: Session = Depends(get_db)
 ) -> ReservationEnvelopeResponse:
-    reservation = svc.get_by_lookup_token(db, public_lookup_token)
+    reservation = svc.get_by_lookup_token(db, public_lookup_token, expire_stale=True)
     return ReservationEnvelopeResponse(
         server_now=datetime.now(timezone.utc),
         reservation=ReservationRead.model_validate(reservation),

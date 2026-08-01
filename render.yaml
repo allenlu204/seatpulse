@@ -2,6 +2,7 @@
 #
 # Resources managed by this Blueprint:
 #   - one Native Python web service (seatpulse-api)
+#   - one Cron job (seatpulse-expire-pending) -- every 5 minutes
 #
 # External services (provisioned and managed outside Render):
 #   - Neon PostgreSQL  -- supply DATABASE_URL via sync: false
@@ -63,3 +64,18 @@ services:
         value: "seatpulse-api"
       - key: JWT_AUDIENCE
         value: "seatpulse-web"
+
+  - type: cron
+    name: seatpulse-expire-pending
+    runtime: python
+    region: singapore
+    plan: starter
+    branch: deploy/render-interactive
+    buildCommand: pip install -r requirements.txt
+    schedule: "*/5 * * * *"
+    startCommand: python scripts/expire_pending.py
+    envVars:
+      - key: DATABASE_URL
+        sync: false          # Neon connection string -- set in Render dashboard.
+      - key: JWT_SECRET_KEY
+        sync: false          # Required by app settings import -- set in Render dashboard.
