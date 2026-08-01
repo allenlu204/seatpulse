@@ -456,12 +456,7 @@ def test_t22_get_lookup_expired_pending_returns_cancelled(client: TestClient, db
 
 
 def test_t23_member_list_excludes_expired_pending(db: Session):
-    """get_reservations_for_owner(status='pending_confirmation') hides expired rows at SQL level.
-
-    Uses two separate slots so each owner reservation is on a distinct (slot_id, customer_id)
-    pair — required by the unique active-reservation constraint.
-    """
-    # Two independent slots: one for the expired reservation, one for the valid one.
+    """get_reservations_for_owner(status='pending_confirmation') excludes expired rows from result."""
     slot_exp, rest_exp = _make_slot(db)
     slot_valid, rest_valid = _make_slot(db)
     owner_id = uuid.uuid4()
@@ -472,13 +467,85 @@ def test_t23_member_list_excludes_expired_pending(db: Session):
         with Session(engine) as query_db:
             results = get_reservations_for_owner(query_db, owner_id, status="pending_confirmation")
 
-        # The expired row must be absent; only the valid row should appear.
         assert len(results) == 1
         for r in results:
             assert r.expires_at is None or r.expires_at > datetime.now(timezone.utc)
     finally:
         _drop_slot(db, slot_exp, rest_exp)
         _drop_slot(db, slot_valid, rest_valid)
+
+
+def test_t23b_member_list_persists_expired_row_as_cancelled(db: Session):
+    """Member list request durably cancels expired pending rows in the DB (not just hides them)."""
+    slot_exp, rest_exp = _make_slot(db)
+    owner_id = uuid.uuid4()
+    try:
+        r_exp = _seed_expired_pending(db, slot_exp.id, customer_id=owner_id)
+
+        with Session(engine) as query_db:
+            get_reservations_for_owner(query_db, owner_id, status="pending_confirmation")
+
+        db.expire_all()
+        r_db = db.get(Reservation, r_exp.id)
+        assert r_db.status == "cancelled", (
+            f"Expected 'cancelled' after member list, got '{r_db.status}' — "
+            "list endpoint is only filtering, not persisting expiry"
+        )
+        assert r_db.cancellation_reason == "confirmation_expired"
+        assert r_db.cancelled_at is not None
+    finally:
+        _drop_slot(db, slot_exp, rest_exp)
+
+
+def test_t23c_member_list_promotes_fifo_waitlisted_on_expire(db: Session):
+    """Member list expiry triggers FIFO waitlist promotion when capacity is freed."""
+    slot, restaurant = _make_slot(db)
+    owner_id = uuid.uuid4()
+    try:
+        _seed_expired_pending(db, slot.id, customer_id=owner_id)
+        w1 = _seed_waitlisted(db, slot.id)
+        w2 = _seed_waitlisted(db, slot.id)
+
+        with Session(engine) as query_db:
+            get_reservations_for_owner(query_db, owner_id, status="pending_confirmation")
+
+        db.expire_all()
+        w1_db = db.get(Reservation, w1.id)
+        w2_db = db.get(Reservation, w2.id)
+        assert w1_db.status == "pending_confirmation", (
+            f"Expected FIFO promotion of w1 to pending_confirmation, got '{w1_db.status}'"
+        )
+        assert w2_db.status == "waitlisted"
+        assert w1_db.expires_at is not None
+        assert w1_db.expires_at > datetime.now(timezone.utc)
+    finally:
+        _drop_slot(db, slot, restaurant)
+
+
+def test_t23d_member_list_occupied_invariant_after_expiry(db: Session):
+    """After member list expiry, occupied_count (pending+confirmed) does not exceed capacity."""
+    slot, restaurant = _make_slot(db, capacity=1)
+    owner_id = uuid.uuid4()
+    try:
+        _seed_expired_pending(db, slot.id, customer_id=owner_id)
+
+        with Session(engine) as query_db:
+            get_reservations_for_owner(query_db, owner_id, status="pending_confirmation")
+
+        db.expire_all()
+        occupied = (
+            db.query(Reservation)
+            .filter(
+                Reservation.slot_id == slot.id,
+                Reservation.status.in_(["pending_confirmation", "confirmed"]),
+            )
+            .count()
+        )
+        assert occupied <= slot.capacity, (
+            f"Oversell after member list expiry: occupied={occupied} capacity={slot.capacity}"
+        )
+    finally:
+        _drop_slot(db, slot, restaurant)
 
 
 # ---------------------------------------------------------------------------

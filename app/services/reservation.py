@@ -318,6 +318,27 @@ def cancel_reservation(db: Session, reservation_id: UUID) -> Reservation:
 def get_reservations_for_owner(
     db: Session, owner_id: UUID, status: str | None = None
 ) -> list[Reservation]:
+    if status == "pending_confirmation":
+        server_now = datetime.now(timezone.utc)
+
+        # Discover expired pending rows for this owner BEFORE the main query.
+        # expire_pending_for_slot acquires the slot-level row lock, cancels every
+        # overdue row, and attempts one FIFO promotion per freed seat — all in the
+        # same lock-ordered transaction used by create/cancel/confirm paths.
+        expired_rows = (
+            db.query(Reservation)
+            .filter(
+                Reservation.customer_id == owner_id,
+                Reservation.status == "pending_confirmation",
+                Reservation.expires_at <= server_now,
+            )
+            .all()
+        )
+        # Group by slot_id (deterministic sort matches run_expiration_batch).
+        slot_ids = sorted({r.slot_id for r in expired_rows})
+        for slot_id in slot_ids:
+            expire_pending_for_slot(db, slot_id, server_now)
+
     q = (
         db.query(Reservation)
         .options(joinedload(Reservation.slot))
@@ -326,13 +347,11 @@ def get_reservations_for_owner(
     if status is not None:
         q = q.filter(Reservation.status == status)
     if status == "pending_confirmation":
-        server_now = datetime.now(timezone.utc)
-        # Exclude reservations whose confirmation deadline has already passed
-        # so stale expired rows are not presented as actionable pending.
+        # After expiry is persisted, the filter below excludes any rows another
+        # concurrent session may have expired between our expiry pass and the query.
         q = q.filter(
             (Reservation.expires_at == None) | (Reservation.expires_at > server_now)
         )
-        # expires_at ASC NULLS LAST (PostgreSQL default for ASC), then stable tiebreak
         q = q.order_by(
             Reservation.expires_at.asc(),
             Reservation.created_at.asc(),
