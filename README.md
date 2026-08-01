@@ -225,10 +225,10 @@ Tested by: `tests/test_demo_spec.py` (12 pure unit tests), `tests/test_demo_data
 | Tier | Files | What it proves |
 |------|-------|----------------|
 | Unit (pure) | `test_demo_spec.py` | Deterministic ID generation; no DB required |
-| Integration (single-session) | `test_auth.py`, `test_me_reservations.py`, `test_reservation_cancellation.py`, `test_reservation_idempotency.py`, `test_reservation_lookup_token.py`, `test_reservation_waitlist.py`, `test_restaurant_cache.py`, `test_rate_limit.py`, `test_public_demo_guards.py`, `test_deployment_settings.py`, `test_demo_seed.py`, `test_be_exp_01.py`, `test_be_state_01b_envelopes.py`, `test_be_state_01c_pending_creation.py`, `test_be_state_01d_confirm.py`, `test_be_wait_02.py`, `test_pending_confirmation_schema.py`, `test_demo_data_01.py` | State machine correctness, API contract, idempotency replay, cache behaviour |
+| Integration (single-session) | `test_auth.py`, `test_me_reservations.py`, `test_reservation_cancellation.py`, `test_reservation_idempotency.py`, `test_reservation_lookup_token.py`, `test_reservation_waitlist.py`, `test_restaurant_cache.py`, `test_rate_limit.py`, `test_public_demo_guards.py`, `test_deployment_settings.py`, `test_demo_seed.py`, `test_be_exp_01.py`, `test_be_state_01b_envelopes.py`, `test_be_state_01c_pending_creation.py`, `test_be_state_01d_confirm.py`, `test_be_wait_02.py`, `test_be_wait_03.py`, `test_pending_confirmation_schema.py`, `test_demo_data_01.py` | State machine correctness, API contract, idempotency replay, cache behaviour |
 | Concurrency | `test_reservation_concurrency.py`, `test_reservation_waitlist_concurrency.py` | No oversell under `ThreadPoolExecutor` parallel load against real PostgreSQL |
 
-**Full suite result (INT-BE-DEMO-01, integration branch `77de276`):** `373 passed, 0 failed`
+**Full suite result (FINAL-BE-DEMO-02, integration branch `ae50e84`):** `386 passed, 0 failed`
 
 Tests run inside Docker Compose against a real PostgreSQL 16 instance — no mocked DB.
 
@@ -307,7 +307,7 @@ docker compose exec api python scripts/seed_demo.py
 
 ```bash
 docker compose exec api pytest tests/ -q
-# Expected: 373 passed, 0 failed
+# Expected: 386 passed, 0 failed
 ```
 
 **Frontend (separate terminal):**
@@ -351,7 +351,6 @@ A live demo runs in approximately 5–8 minutes. Full step-by-step instructions 
 - **No CI/CD pipeline.** Tests must be run manually inside Docker Compose.
 - **JMeter evidence is Neon free-tier hardware only.** Throughput numbers reflect the free tier and are not representative of production load capacity.
 - **Production deployment pending.** Render deployment to `deploy/render-interactive` branch is authorized by `FINAL-RELEASE-01`, which has not yet been executed. Live URLs in this README are placeholders until that task is accepted.
-- **FE-UI-02 visual/Playwright evidence pending.** Browser automation tests and screenshots will be added after `FE-UI-02` is accepted.
 
 ---
 
@@ -363,6 +362,8 @@ A live demo runs in approximately 5–8 minutes. Full step-by-step instructions 
 | BE-WAIT-02 | `105f728` | Waitlist capacity enforcement + FIFO promotion |
 | BE-WAIT-03 | `b95d21a` | Trusted `queue_position` (computed, not stored) |
 | FE-MEMBER-01B | `b289e38` | Waitlist page + Ready-to-Confirm UI |
+| FE-UI-02 | `ea90daa` | Visual polish, responsive fixes, Playwright evidence (4 passed) |
 | INT-BE-DEMO-01 | `77de276` | Backend + Demo integration (373 passed) |
+| FINAL-BE-DEMO-02 | `ae50e84` | Release integration: BE-WAIT-03 + final specs (386 passed) |
 
 Alembic migration head: `f8a3b1c2d4e5` (`add_is_active_to_restaurants_and_slot_uniqueness`)

@@ -20,6 +20,10 @@
   --wh-heading:   'Inknut Antiqua', serif;
   --wh-body:      'Source Sans 3', sans-serif;
   --wh-geo:       'Barlow', sans-serif;
+  --wh-line-color:   rgba(255, 246, 235, 0.18);
+  --wh-line-width:   1px;
+  --wh-content-rail: 1120px;
+  --wh-side-gutter:  72px;
 }
 
 /* ─── HEADER ─── */
@@ -231,6 +235,7 @@
   position: relative;
   width: 100%;
   min-height: 680px;
+  border-bottom: var(--wh-line-width) solid var(--wh-line-color);
   background-image: url('/wix-home/home-image-03.avif');
   background-size: cover;
   background-position: center top;
@@ -341,6 +346,7 @@
 .wix-home-section {
   width: 100%;
   box-sizing: border-box;
+  border-bottom: var(--wh-line-width) solid var(--wh-line-color);
 }
 
 .wix-home-section--dark {
@@ -361,7 +367,19 @@
   text-align: center;
   padding: 88px 48px;
   gap: 40px;
+  position: relative;
 }
+.wix-home-section--centered::before,
+.wix-home-section--centered::after {
+  content: '';
+  position: absolute;
+  top: 0; bottom: 0;
+  width: var(--wh-line-width);
+  background: var(--wh-line-color);
+  pointer-events: none;
+}
+.wix-home-section--centered::before { left: var(--wh-side-gutter); }
+.wix-home-section--centered::after  { right: var(--wh-side-gutter); }
 
 /* Split section grid */
 .wix-home-section__grid {
@@ -373,14 +391,23 @@
 .wix-home-section__image-col {
   overflow: hidden;
   position: relative;
+  box-sizing: border-box;
+  min-height: 580px;
 }
 
 .wix-home-section__image-col img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   object-position: center;
   display: block;
+}
+
+/* thin divider between image col and text col */
+.wix-home-section__grid > *:first-child {
+  border-right: var(--wh-line-width) solid var(--wh-line-color);
 }
 
 .wix-home-section__text-col {
@@ -485,6 +512,7 @@
   width: 100%;
   overflow: hidden;
   line-height: 0;
+  border-bottom: var(--wh-line-width) solid var(--wh-line-color);
 }
 
 .wix-home-image-band__img {
@@ -495,6 +523,35 @@
   object-position: center;
 }
 
+/* image-05: constrained within content rail, teal margins visible */
+.wix-home-image-band--contained {
+  background-color: var(--wh-teal);
+  padding: 40px var(--wh-side-gutter);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wix-home-image-band--contained .wix-home-image-band__img {
+  width: auto;
+  height: auto;
+  max-height: 380px;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+/* image-04: object-fit cover, aligned to content rail with teal margins */
+.wix-home-image-band--testimonial {
+  background-color: var(--wh-teal);
+  padding: 0 var(--wh-side-gutter);
+  box-sizing: border-box;
+}
+.wix-home-image-band--testimonial .wix-home-image-band__img {
+  max-width: var(--wh-content-rail);
+  margin: 0 auto;
+  max-height: 500px;
+}
+
 /* ─── CATCH OF THE DATE SECTION (sashimi as bg + cream overlay) ─── */
 .wix-home-catch-section {
   background-size: cover;
@@ -502,6 +559,7 @@
   color: var(--wh-teal);
   display: flex;
   min-height: 580px;
+  border-bottom: var(--wh-line-width) solid var(--wh-line-color);
 }
 
 .wix-home-catch-section__overlay {
@@ -515,6 +573,7 @@
   padding: 72px;
   gap: 24px;
   box-sizing: border-box;
+  border-right: var(--wh-line-width) solid rgba(0, 55, 61, 0.25);
 }
 
 .wix-home-catch-section .wix-home-section__btn {
@@ -545,7 +604,20 @@
   padding: 88px 72px;
   text-align: center;
   box-sizing: border-box;
+  position: relative;
+  border-bottom: var(--wh-line-width) solid var(--wh-line-color);
 }
+.wix-home-testimonials::before,
+.wix-home-testimonials::after {
+  content: '';
+  position: absolute;
+  top: 0; bottom: 0;
+  width: var(--wh-line-width);
+  background: var(--wh-line-color);
+  pointer-events: none;
+}
+.wix-home-testimonials::before { left: var(--wh-side-gutter); }
+.wix-home-testimonials::after  { right: var(--wh-side-gutter); }
 
 .wix-home-testimonials__heading {
   font-family: var(--wh-heading);
@@ -568,6 +640,16 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  position: relative;
+}
+.wix-home-testimonials__card:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  right: -24px;
+  top: 0; bottom: 0;
+  width: var(--wh-line-width);
+  background: var(--wh-line-color);
+  pointer-events: none;
 }
 
 .wix-home-testimonials__quote {
@@ -659,10 +741,23 @@
   color: var(--wh-cream);
   text-decoration: none;
   text-transform: uppercase;
+  position: relative;
 }
 
 .wix-home-footer__nav-link:hover {
   text-decoration: underline;
+}
+
+.wix-home-footer__nav-link:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  right: -16px;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 10px;
+  width: var(--wh-line-width);
+  background: rgba(255, 246, 235, 0.3);
+  pointer-events: none;
 }
 
 .wix-home-footer__divider {
@@ -811,6 +906,31 @@
     flex: 0 0 100%;
     padding: 60px 44px;
     min-height: 380px;
+    border-right: none;
+  }
+
+  /* hide vertical rails and column dividers at tablet (stacked layout) */
+  .wix-home-section--centered::before,
+  .wix-home-section--centered::after,
+  .wix-home-testimonials::before,
+  .wix-home-testimonials::after {
+    display: none;
+  }
+
+  .wix-home-section__grid > *:first-child {
+    border-right: none;
+  }
+
+  .wix-home-testimonials__card:not(:last-child)::after {
+    display: none;
+  }
+
+  .wix-home-image-band--contained {
+    padding: 32px 40px;
+  }
+
+  .wix-home-image-band--testimonial {
+    padding: 0 40px;
   }
 
   .wix-home-image-band__img {
@@ -941,5 +1061,17 @@
 
   .wix-home-footer__nav {
     gap: 18px;
+  }
+
+  .wix-home-footer__nav-link:not(:last-child)::after {
+    display: none;
+  }
+
+  .wix-home-image-band--contained {
+    padding: 24px 20px;
+  }
+
+  .wix-home-image-band--testimonial {
+    padding: 0 20px;
   }
 }

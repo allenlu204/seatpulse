@@ -106,6 +106,26 @@ export default function Reservation() {
         const { status, body } = response
 
         if (status === 201 || status === 200) {
+          const envReservation = body?.reservation ?? null
+          const envServerNow   = body?.server_now  ?? null
+          if (envReservation?.status === 'pending_confirmation') {
+            navigate(`/confirmation?id=${encodeURIComponent(String(envReservation.id))}`, {
+              state: {
+                reservationId: envReservation.id,
+                reservation:   envReservation,
+                serverNow:     envServerNow,
+              },
+            })
+            return
+          }
+          if (envReservation?.status === 'waitlisted') {
+            setResult('waitlisted')
+            setLiveData({
+              outcome: 'waitlisted', serverNow: envServerNow, reservation: envReservation,
+              publicLookupToken: null, isReplay: status === 200, errorDetail: null, statusCode: status,
+            })
+            return
+          }
           navigate('/account/reservations')
           return
         }
@@ -136,12 +156,16 @@ export default function Reservation() {
         })
 
       } else {
-        // ── Guest path: POST /reservations (unchanged) ──
+        // ── Guest path: POST /reservations ──
         const res = await createReservation({
           slot:          selectedSlot,
           slotId:        selectedSlot.id,
           allowWaitlist: formData.allowWaitlist,
         })
+        if (res.outcome === 'pending_confirmation' && res.publicLookupToken) {
+          navigate(`/confirmation?token=${encodeURIComponent(res.publicLookupToken)}`)
+          return
+        }
         setResult(res.outcome)
         setLiveData(res)
       }

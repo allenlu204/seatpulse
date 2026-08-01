@@ -77,7 +77,7 @@ Invariant: occupied_count <= slot.capacity   (at every commit boundary)
 
 - `waitlisted` does NOT count — a waitlisted customer holds a queue position, not a seat.
 - **Concurrency test:** `ThreadPoolExecutor` sends 20 simultaneous requests for 1 available seat. Exactly 1 succeeds. Verified by `tests/test_reservation_concurrency.py`.
-- **DB invariant query after full test suite (INT-BE-DEMO-01, commit `77de276`):** returned **0 rows** — no oversold slot.
+- **DB invariant query after full test suite (FINAL-BE-DEMO-02, commit `ae50e84`):** returned **0 rows** — no oversold slot.
 - Waitlist capacity invariant also returned **0 rows**.
 
 ---
@@ -117,7 +117,8 @@ Invariant: occupied_count <= slot.capacity   (at every commit boundary)
 | Suite | Count | Environment |
 |-------|-------|-------------|
 | BE-WAIT-03 baseline | 357 passed | Docker Compose + PostgreSQL 16 |
-| INT-BE-DEMO-01 (with Demo tests) | **373 passed** | Docker Compose + PostgreSQL 16 |
+| INT-BE-DEMO-01 (with Demo tests) | 373 passed | Docker Compose + PostgreSQL 16 |
+| FINAL-BE-DEMO-02 (release candidate) | **386 passed** | Docker Compose + PostgreSQL 16 |
 
 **Key test files:**
 - `test_reservation_concurrency.py` — oversell prevention under parallel load
@@ -125,7 +126,7 @@ Invariant: occupied_count <= slot.capacity   (at every commit boundary)
 - `test_demo_data_01.py` — 18 runtime tests covering all Demo invariants
 - `test_demo_spec.py` — 12 pure unit tests; no DB required
 
-**DB invariants after suite (INT-BE-DEMO-01):**
+**DB invariants after suite (FINAL-BE-DEMO-02):**
 - Oversold slots: 0 rows
 - Waitlist overflow slots: 0 rows
 - `pending_confirmation` without `expires_at`: 0 rows
@@ -169,4 +170,4 @@ Invariant: occupied_count <= slot.capacity   (at every commit boundary)
 - No OAuth2 social login
 - No admin mutation endpoints in demo mode (`PUBLIC_DEMO_MODE=true`)
 - Production deployment pending (`FINAL-RELEASE-01` not yet accepted) — [PENDING]
-- FE-UI-02 visual/Playwright evidence not yet collected — [PENDING]
+- FE-UI-02 visual/Playwright evidence: 4 passed, 2 skipped (no safe guest fixture token), 10 screenshots captured

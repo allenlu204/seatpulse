@@ -4,12 +4,11 @@ import { useAuth } from '../../context/AuthContext'
 import '../../styles/wix-home.css'
 
 const NAV_LINKS = [
-  { label: 'HOME',         to: '/' },
-  { label: 'RESERVATION',  to: '/reservation' },
-  { label: 'WAITLIST',     to: '/waitlist' },
-  { label: 'CONFIRMATION', to: '/confirmation' },
-  { label: 'ABOUT',        to: '/about' },
-  { label: 'FUTURE',       to: '/future' },
+  { label: 'HOME',        to: '/' },
+  { label: 'RESERVATION', to: '/reservation' },
+  { label: 'ABOUT',       to: '/about' },
+  { label: 'FUTURE',      to: '/future' },
+  { label: 'THANKS',      to: '/thanks' },
 ]
 
 export default function WixHomeHeader() {
@@ -61,9 +60,14 @@ export default function WixHomeHeader() {
               </button>
             </>
           ) : (
-            <Link to="/login" className="wix-home-header__auth-link">
-              LOG IN
-            </Link>
+            <>
+              <Link to="/register" className="wix-home-header__auth-link">
+                REGISTER
+              </Link>
+              <Link to="/login" className="wix-home-header__auth-link">
+                LOG IN
+              </Link>
+            </>
           )}
         </div>
 

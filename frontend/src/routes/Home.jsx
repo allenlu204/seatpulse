@@ -21,7 +21,7 @@ export default function Home() {
       </section>
 
       {/* ── 3. Reservation image band — image-05 (two people sharing sushi) ── */}
-      <div className="wix-home-image-band">
+      <div className="wix-home-image-band wix-home-image-band--contained">
         <img
           src="/wix-home/home-image-05.avif"
           alt="Guests sharing sushi"
@@ -132,7 +132,7 @@ export default function Home() {
       </section>
 
       {/* ── 8. Testimonial image band — image-04 (restaurant diner with sushi) ── */}
-      <div className="wix-home-image-band">
+      <div className="wix-home-image-band wix-home-image-band--testimonial">
         <img
           src="/wix-home/home-image-04.avif"
           alt="Restaurant dining with sushi"

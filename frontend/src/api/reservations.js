@@ -109,10 +109,14 @@ export async function createReservation(input) {
   const { status, body } = response
 
   if (status === 201 || status === 200) {
+    // Envelope: { server_now, reservation }
+    const envReservation = body?.reservation ?? null
+    const serverNow = body?.server_now ?? null
     return {
-      outcome:           body?.status ?? 'confirmed',
-      reservation:       body,
-      publicLookupToken: body?.public_lookup_token ?? null,
+      outcome:           envReservation?.status ?? 'error',
+      serverNow,
+      reservation:       envReservation,
+      publicLookupToken: envReservation?.public_lookup_token ?? null,
       isReplay:          status === 200,
       errorDetail:       null,
       statusCode:        status,
@@ -169,12 +173,15 @@ export async function lookupReservationByToken(publicLookupToken) {
   const { status, body } = response
 
   if (status === 200) {
-    return { found: true, reservation: body, errorDetail: null, statusCode: 200 }
+    // Envelope: { server_now, reservation }
+    const envReservation = body?.reservation ?? null
+    const serverNow = body?.server_now ?? null
+    return { found: Boolean(envReservation), serverNow, reservation: envReservation, errorDetail: null, statusCode: 200 }
   }
   if (status === 404) {
-    return { found: false, reservation: null, errorDetail: 'not_found', statusCode: 404 }
+    return { found: false, serverNow: null, reservation: null, errorDetail: 'not_found', statusCode: 404 }
   }
-  return { found: false, reservation: null, errorDetail: `server_error_${status}`, statusCode: status }
+  return { found: false, serverNow: null, reservation: null, errorDetail: `server_error_${status}`, statusCode: status }
 }
 
 // ── Token-based cancel ─────────────────────────────────────────────────────
@@ -202,12 +209,15 @@ export async function cancelReservationByToken(publicLookupToken) {
   const { status, body } = response
 
   if (status === 200) {
-    return { cancelled: true, reservation: body, errorDetail: null, statusCode: 200 }
+    // Envelope where present; fallback to flat for legacy paths
+    const envReservation = body?.reservation ?? body
+    const serverNow = body?.server_now ?? null
+    return { cancelled: true, serverNow, reservation: envReservation, errorDetail: null, statusCode: 200 }
   }
   if (status === 404) {
-    return { cancelled: false, reservation: null, errorDetail: 'not_found', statusCode: 404 }
+    return { cancelled: false, serverNow: null, reservation: null, errorDetail: 'not_found', statusCode: 404 }
   }
-  return { cancelled: false, reservation: null, errorDetail: `server_error_${status}`, statusCode: status }
+  return { cancelled: false, serverNow: null, reservation: null, errorDetail: `server_error_${status}`, statusCode: status }
 }
 
 // ── Legacy cancel (by reservation ID) ─────────────────────────────────────
@@ -374,3 +384,41 @@ export function listWaitlistQueue(slotId) {
 }
 
 export { SCENARIO_OPTIONS, DEMO_SLOT_ID, DEMO_RESTAURANT_ID }
+
+// ── Guest confirm ──────────────────────────────────────────────────────────
+
+/**
+ * POST /reservation-lookup/{token}/confirm
+ * @returns {{ confirmed, reservation, serverNow, errorCode, errorDetail, statusCode }}
+ */
+export async function confirmGuestReservation(publicLookupToken) {
+  let response
+  try {
+    response = await apiFetch(
+      `/reservation-lookup/${encodeURIComponent(publicLookupToken)}/confirm`,
+      { method: 'POST' }
+    )
+  } catch (networkError) {
+    return { confirmed: false, reservation: null, serverNow: null, errorCode: null, errorDetail: networkError.message, statusCode: null }
+  }
+
+  const { status, body } = response
+
+  if (status === 200 || status === 201) {
+    return {
+      confirmed:   true,
+      reservation: body?.reservation ?? body,
+      serverNow:   body?.server_now ?? null,
+      errorCode:   null,
+      errorDetail: null,
+      statusCode:  status,
+    }
+  }
+
+  if (status === 409) {
+    const errorCode = body?.detail?.error_code ?? null
+    return { confirmed: false, reservation: null, serverNow: null, errorCode, errorDetail: null, statusCode: status }
+  }
+
+  return { confirmed: false, reservation: null, serverNow: null, errorCode: null, errorDetail: 'Something went wrong. Please try again.', statusCode: status }
+}

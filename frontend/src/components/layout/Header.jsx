@@ -3,12 +3,11 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 
 const CORE_NAV = [
-  { to: '/',             label: 'Home',         end: true },
-  { to: '/reservation',  label: 'Reservation',  end: false },
-  { to: '/waitlist',     label: 'Waitlist',     end: false },
-  { to: '/confirmation', label: 'Confirmation', end: false },
-  { to: '/about',        label: 'About',        end: false },
-  { to: '/future',       label: 'Future',       end: false },
+  { to: '/',            label: 'Home',        end: true },
+  { to: '/reservation', label: 'Reservation', end: false },
+  { to: '/about',       label: 'About',       end: false },
+  { to: '/future',      label: 'Future',      end: false },
+  { to: '/thanks',      label: 'Thanks',      end: false },
 ]
 
 function navLinkStyle({ isActive }) {

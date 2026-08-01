@@ -51,7 +51,7 @@ export default function Login() {
     setIsSubmitting(true)
     try {
       const result = await login(email.trim(), password)
-      if (result.ok) { navigate('/account/reservations'); return }
+      if (result.ok) { navigate('/'); return }
       if (result.status === 401 || result.status === 422) {
         setServerError('Invalid email or password. Please try again.')
         return

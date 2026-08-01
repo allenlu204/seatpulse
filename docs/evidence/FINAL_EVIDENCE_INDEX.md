@@ -28,36 +28,37 @@ Constitution canonical commit: `ca0d7f4ffe17f927609bca473c6a06fc9c9becd7`
 
 | Test File | Spec | Focus | Count (from suite) |
 |-----------|------|-------|-------------------|
-| `tests/test_auth.py` | — | Password hash, JWT claims, concurrent register | included in 373 |
-| `tests/test_be_exp_01.py` | BE-EXP-01 | Expiry lifecycle, Cron script, promotion-on-expiry | included in 373 |
-| `tests/test_be_state_01b_envelopes.py` | — | Response envelopes, `server_now` field | included in 373 |
-| `tests/test_be_state_01c_pending_creation.py` | — | pending_confirmation creation path | included in 373 |
-| `tests/test_be_state_01d_confirm.py` | — | Confirmation endpoint | included in 373 |
-| `tests/test_be_wait_02.py` | BE-WAIT-02 | Waitlist capacity, FIFO promotion, queue_position | included in 373 |
+| `tests/test_auth.py` | — | Password hash, JWT claims, concurrent register | included in 386 |
+| `tests/test_be_exp_01.py` | BE-EXP-01 | Expiry lifecycle, Cron script, promotion-on-expiry | included in 386 |
+| `tests/test_be_state_01b_envelopes.py` | — | Response envelopes, `server_now` field | included in 386 |
+| `tests/test_be_state_01c_pending_creation.py` | — | pending_confirmation creation path | included in 386 |
+| `tests/test_be_state_01d_confirm.py` | — | Confirmation endpoint | included in 386 |
+| `tests/test_be_wait_02.py` | BE-WAIT-02 | Waitlist capacity, FIFO promotion, queue_position | included in 386 |
+| `tests/test_be_wait_03.py` | BE-WAIT-03 | Trusted FIFO queue_position for waitlisted rows; null for non-waitlisted | 13 |
 | `tests/test_demo_spec.py` | DEMO-DATA-01A | 12 pure unit tests — no DB required | 12 |
 | `tests/test_demo_data_01.py` | DEMO-DATA-01 | 18 runtime Demo invariant tests | 18 |
 | `tests/test_demo_seed.py` | DEMO-DATA-01 | 7 structural seed tests | 7 |
-| `tests/test_reservation_concurrency.py` | — | ThreadPoolExecutor oversell prevention | included in 373 |
-| `tests/test_reservation_waitlist_concurrency.py` | — | Concurrent cancel + FIFO promotion | included in 373 |
-| `tests/test_reservation_idempotency.py` | — | Idempotency replay, key conflict | included in 373 |
-| `tests/test_me_reservations.py` | — | Member flow end-to-end | included in 373 |
-| `tests/test_reservation_waitlist.py` | — | Waitlist creation, capacity, promotion | included in 373 |
-| `tests/test_restaurant_cache.py` | — | Cache-Aside hit/miss, Redis fail-open | included in 373 |
-| `tests/test_rate_limit.py` | — | HMAC hash, threshold, 429, fail-open | included in 373 |
-| `tests/test_public_demo_guards.py` | — | Demo mode endpoint guards | included in 373 |
-| `tests/test_deployment_settings.py` | — | JWT_SECRET_KEY, ALLOWED_ORIGINS parsing | included in 373 |
-| `tests/test_pending_confirmation_schema.py` | — | Pydantic schema for pending confirmation | included in 373 |
-| `tests/test_reservation_cancellation.py` | — | Cancel confirmed/waitlisted/cancelled | included in 373 |
-| `tests/test_reservation_lookup_token.py` | — | Public token lookup and cancel | included in 373 |
+| `tests/test_reservation_concurrency.py` | — | ThreadPoolExecutor oversell prevention | included in 386 |
+| `tests/test_reservation_waitlist_concurrency.py` | — | Concurrent cancel + FIFO promotion | included in 386 |
+| `tests/test_reservation_idempotency.py` | — | Idempotency replay, key conflict | included in 386 |
+| `tests/test_me_reservations.py` | — | Member flow end-to-end | included in 386 |
+| `tests/test_reservation_waitlist.py` | — | Waitlist creation, capacity, promotion | included in 386 |
+| `tests/test_restaurant_cache.py` | — | Cache-Aside hit/miss, Redis fail-open | included in 386 |
+| `tests/test_rate_limit.py` | — | HMAC hash, threshold, 429, fail-open | included in 386 |
+| `tests/test_public_demo_guards.py` | — | Demo mode endpoint guards | included in 386 |
+| `tests/test_deployment_settings.py` | — | JWT_SECRET_KEY, ALLOWED_ORIGINS parsing | included in 386 |
+| `tests/test_pending_confirmation_schema.py` | — | Pydantic schema for pending confirmation | included in 386 |
+| `tests/test_reservation_cancellation.py` | — | Cancel confirmed/waitlisted/cancelled | included in 386 |
+| `tests/test_reservation_lookup_token.py` | — | Public token lookup and cancel | included in 386 |
 
 ### Full Suite Result
 
 ```
-Branch: int/be-demo-round6
-Commit: 77de276f054a849579b1a3be2fa419a23a494fc6
+Branch: int/final-backend-demo
+Commit: ae50e8428c75f4b59c4eedffc837a1e63a05b0f5
 
 pytest tests/ -q
-Result: 373 passed, 0 failed
+Result: 386 passed, 0 failed
 Environment: Docker Compose, PostgreSQL 16-alpine, Python 3.12.13
 ```
 
@@ -73,7 +74,7 @@ Result: 357 passed, 0 failed
 ### Migration Cycle
 
 ```
-Branch: int/be-demo-round6 (77de276)
+Branch: int/final-backend-demo (ae50e84)
 
 alembic upgrade head     → OK (7 migrations applied: 0001 → f8a3b1c2d4e5)
 alembic downgrade -1     → OK (f8a3b1c2d4e5 → e6f2a3b1d9c4)
@@ -163,38 +164,63 @@ Exit code: 0
 
 ## Frontend Evidence
 
-### Key Commit
+### Key Commits
 
 | Spec | Commit | Message |
 |------|--------|---------|
 | FE-MEMBER-01B | `b289e38ed39fdf33cff522066bffac021ea49187` | feat(frontend): add waitlist page and ready-to-confirm presentation |
+| FE-UI-02 | `ea90daa576379553371a9ccd4d7be980f0ffe63a` | feat(frontend): visual polish, responsive fixes, and Playwright evidence |
 
 ### Build Evidence
 
 ```
-[PENDING: npm run build output — to be collected after FE-UI-02 is accepted]
+npm run build — PASS
+Modules built: 108
+Source commit: ea90daa576379553371a9ccd4d7be980f0ffe63a
 ```
 
 ### Playwright / Browser Automation
 
 ```
-[PENDING: FE-UI-02 has not yet been accepted. The following flows are defined
-in docs/specs/FE-UI-02.md but have not been executed:
-  Flow 1: Guest reservation → pending → confirm → Thanks page
-  Flow 2: Member login → reservation list → queue position display
-  Flow 3: Cancel confirmed seat → observe promoted pending confirmation]
+Playwright test suite — FE-UI-02 accepted evidence:
+Commit: ea90daa576379553371a9ccd4d7be980f0ffe63a
+
+Flow 1 (member reservation → pending_confirmation):
+  flow_member_reservation_pending.spec.js
+  Desktop (1440×900) and Mobile (390×844): PASS — 4 screenshots captured
+
+Flow 2 (waitlist queue_position display):
+  flow_member_waitlist_queue_position.spec.js
+  Desktop (1440×900) and Mobile (390×844): PASS — 4 screenshots captured
+
+Flow 3 (guest confirmation):
+  flow_guest_confirmation.spec.js
+  Status: SKIPPED — exact skip reason: no safe guest fixture token
+  NOT EXECUTED — do not report as PASS
+
+Suite result: 4 passed, 2 skipped
 ```
 
 ### Screenshot File Paths
 
 ```
-[PENDING: Screenshots will be added to docs/evidence/screenshots/ after
-FE-UI-02 is accepted. Required states:
-  - Home page: 6 restaurants listed
-  - Guest reservation: pending_confirmation state
-  - Guest confirmation: Thanks page
-  - Member waitlist: queue_position displayed
-  - Member: Ready-to-Confirm state after promotion]
+10 screenshots captured in frontend/e2e/screenshots/ at FE-UI-02 commit ea90daa:
+
+Flow 1 (member reservation → pending_confirmation):
+  frontend/e2e/screenshots/flow1-desktop-login.png
+  frontend/e2e/screenshots/flow1-desktop-reservation-step3.png
+  frontend/e2e/screenshots/flow1-desktop-confirmation.png
+  frontend/e2e/screenshots/flow1-mobile-login.png
+  frontend/e2e/screenshots/flow1-mobile-reservation-step3.png
+  frontend/e2e/screenshots/flow1-mobile-confirmation.png
+
+Flow 2 (waitlist queue_position):
+  frontend/e2e/screenshots/flow2-desktop-reservation-page.png
+  frontend/e2e/screenshots/flow2-desktop-waitlist.png
+  frontend/e2e/screenshots/flow2-mobile-reservation-page.png
+  frontend/e2e/screenshots/flow2-mobile-waitlist.png
+
+Flow 3: no screenshots — SKIPPED (no safe guest fixture token)
 ```
 
 ---
@@ -218,7 +244,7 @@ All deployment evidence requires `FINAL-RELEASE-01` to be accepted first.
 
 | Category | Status |
 |----------|--------|
-| Backend pytest (373 passed) | Verified |
+| Backend pytest (386 passed) | Verified (FINAL-BE-DEMO-02, ae50e84) |
 | DB invariants (all 0 rows) | Verified |
 | Migration cycle | Verified |
 | Seed first run (756+462=1218) | Verified |
@@ -227,9 +253,9 @@ All deployment evidence requires `FINAL-RELEASE-01` to be accepted first.
 | Alembic single head | Verified |
 | Waitlist invariant | Verified |
 | queue_position (BE-WAIT-03) | Verified |
-| Frontend build (npm run build) | PENDING (FE-UI-02) |
-| Playwright browser automation | PENDING (FE-UI-02) |
-| Screenshots | PENDING (FE-UI-02) |
+| Frontend build (108 modules) | Verified (FE-UI-02, ea90daa) |
+| Playwright (4 passed, 2 skipped) | Verified (FE-UI-02, ea90daa) |
+| Screenshots (10) | Verified (FE-UI-02, ea90daa) |
 | Production deployment | PENDING (FINAL-RELEASE-01) |
 | Production DB invariants | PENDING (FINAL-RELEASE-01) |
 | Render Cron log | PENDING (FINAL-RELEASE-01) |
