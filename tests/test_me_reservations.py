@@ -67,17 +67,20 @@ def _cleanup_user(email: str) -> None:
         db.commit()
 
 
-def _make_slot(db: Session, capacity: int = 1) -> tuple[RestaurantSlot, Restaurant]:
+def _make_slot(db: Session, capacity: int = 1, waitlist_capacity: int | None = None) -> tuple[RestaurantSlot, Restaurant]:
     now = datetime.now(timezone.utc)
     restaurant = Restaurant(name=f"aux_{uuid4().hex[:6]}")
     db.add(restaurant)
     db.flush()
-    slot = RestaurantSlot(
-        restaurant_id=restaurant.id,
-        starts_at=now + timedelta(hours=1),
-        ends_at=now + timedelta(hours=2),
-        capacity=capacity,
-    )
+    kwargs: dict = {
+        "restaurant_id": restaurant.id,
+        "starts_at": now + timedelta(hours=1),
+        "ends_at": now + timedelta(hours=2),
+        "capacity": capacity,
+    }
+    if waitlist_capacity is not None:
+        kwargs["waitlist_capacity"] = waitlist_capacity
+    slot = RestaurantSlot(**kwargs)
     db.add(slot)
     db.commit()
     return slot, restaurant
@@ -405,14 +408,14 @@ def test_cancel_confirmed_promotes_waitlisted(client: TestClient, slot: Restaura
 
         rb_db = db.get(Reservation, UUID(rb.json()["reservation"]["id"]))
         db.refresh(rb_db)
-        assert rb_db.status == "confirmed"
+        assert rb_db.status == "pending_confirmation"
 
-        confirmed_count = (
+        occupied_count = (
             db.query(Reservation)
-            .filter(Reservation.slot_id == slot.id, Reservation.status == "confirmed")
+            .filter(Reservation.slot_id == slot.id, Reservation.status.in_(["pending_confirmation", "confirmed"]))
             .count()
         )
-        assert confirmed_count == 1
+        assert occupied_count == 1
     finally:
         _cleanup_user(email_a)
         _cleanup_user(email_b)
@@ -577,7 +580,7 @@ def test_concurrent_different_user_contention(client: TestClient, db: Session):
     """
     capacity = 3
     n_users = 8
-    slot, restaurant = _make_slot(db, capacity=capacity)
+    slot, restaurant = _make_slot(db, capacity=capacity, waitlist_capacity=n_users - capacity)
     users = [_register_and_login(client) for _ in range(n_users)]
 
     def do_create(token: str):

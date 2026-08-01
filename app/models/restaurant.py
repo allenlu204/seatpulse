@@ -26,6 +26,7 @@ class RestaurantSlot(Base):
     starts_at = Column(TIMESTAMP(timezone=True), nullable=False)
     ends_at = Column(TIMESTAMP(timezone=True), nullable=False)
     capacity = Column(Integer, nullable=False)
+    waitlist_capacity = Column(Integer, nullable=False, server_default=text("4"))
     created_at = Column(TIMESTAMP(timezone=True), server_default=text("NOW()"), nullable=False)
     updated_at = Column(TIMESTAMP(timezone=True), server_default=text("NOW()"), nullable=False)
 

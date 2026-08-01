@@ -9,7 +9,6 @@ from starlette.testclient import TestClient
 
 from app.models.reservation import Reservation
 from app.models.restaurant import RestaurantSlot
-from app.services.reservation import DEFAULT_WAITLIST_CAPACITY
 
 
 # ---------------------------------------------------------------------------
@@ -96,8 +95,8 @@ def test_waitlist_full_returns_waitlist_full(
     r1 = _reserve(client, slot.id)
     assert r1.status_code == 201
 
-    # Fill the waitlist to capacity.
-    for _ in range(DEFAULT_WAITLIST_CAPACITY):
+    # Fill the waitlist to capacity (default waitlist_capacity=4).
+    for _ in range(4):
         r = _reserve(client, slot.id, allow_waitlist=True)
         assert r.status_code == 201, f"Expected 201, got {r.status_code}: {r.json()}"
         assert r.json()["reservation"]["status"] == "waitlisted"
@@ -105,7 +104,7 @@ def test_waitlist_full_returns_waitlist_full(
     # One more should be rejected.
     r_over = _reserve(client, slot.id, allow_waitlist=True)
     assert r_over.status_code == 409
-    assert r_over.json()["detail"] == "waitlist_full"
+    assert r_over.json()["detail"] == {"error_code": "WAITLIST_FULL"}
 
 
 # ---------------------------------------------------------------------------
@@ -197,7 +196,7 @@ def test_cancel_confirmed_promotes_oldest_waitlisted(
     b_res = db.query(Reservation).filter(Reservation.id == uuid.UUID(r_b.json()["reservation"]["id"])).first()
     c_res = db.query(Reservation).filter(Reservation.id == uuid.UUID(r_c.json()["reservation"]["id"])).first()
 
-    assert b_res.status == "confirmed", f"B should be confirmed after promotion, got {b_res.status}"
+    assert b_res.status == "pending_confirmation", f"B should be pending_confirmation after promotion, got {b_res.status}"
     assert c_res.status == "waitlisted", f"C should still be waitlisted, got {c_res.status}"
 
 
@@ -260,21 +259,21 @@ def test_cancel_already_cancelled_does_not_trigger_promotion_again(
 
     db.expire_all()
     b_res = db.query(Reservation).filter(Reservation.id == uuid.UUID(r_b.json()["reservation"]["id"])).first()
-    assert b_res.status == "confirmed"
+    assert b_res.status == "pending_confirmation"
 
     # Second cancel of A (already cancelled) → idempotent, no second promotion.
     cancel2 = _cancel(client, a_id)
     assert cancel2.status_code == 200
     assert cancel2.json()["status"] == "cancelled"
 
-    # B must still be confirmed and there must be exactly 1 confirmed for this slot.
+    # B must still be pending_confirmation and there must be exactly 1 occupied seat for this slot.
     db.expire_all()
     b_res_after = db.query(Reservation).filter(Reservation.id == uuid.UUID(r_b.json()["reservation"]["id"])).first()
-    assert b_res_after.status == "confirmed"
+    assert b_res_after.status == "pending_confirmation"
 
-    confirmed_count = (
+    occupied_count = (
         db.query(Reservation)
-        .filter(Reservation.slot_id == slot.id, Reservation.status == "confirmed")
+        .filter(Reservation.slot_id == slot.id, Reservation.status.in_(["pending_confirmation", "confirmed"]))
         .count()
     )
-    assert confirmed_count == 1
+    assert occupied_count == 1

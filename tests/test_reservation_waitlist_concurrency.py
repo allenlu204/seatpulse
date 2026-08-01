@@ -156,29 +156,29 @@ def test_concurrent_cancel_confirmed_and_waitlisted_reservations(
     slot: RestaurantSlot, client: TestClient, db: Session
 ):
     """
-    1 confirmed (A) + 5 waitlisted (W1-W5) cancelled simultaneously on a
-    capacity=1 slot.
+    1 pending_confirmation (A) + 4 waitlisted (W1-W4) cancelled simultaneously on a
+    capacity=1 slot (default waitlist_capacity=4).
 
     The slot lock serializes each cancel in an unpredictable order.  Possible
     promotion chains:
 
     - If A is cancelled first, the oldest remaining waitlisted is promoted to
-      confirmed; that promotion is then cancelled by its own in-flight request,
-      which in turn promotes the next waitlisted — until no waitlisted remain.
+      pending_confirmation; that promotion is then cancelled by its own in-flight
+      request, which in turn promotes the next waitlisted — until no waitlisted remain.
 
     - If some waitlisted reservations are cancelled before A, they are simply
       removed from the queue and skipped when A's cancel later runs the
       promotion query.
 
     In every interleaving, the final state must be:
-      confirmed_count = 0, waitlisted_count = 0, total_rows = 6 (no phantoms).
+      confirmed_count = 0, waitlisted_count = 0, total_rows = 5 (no phantoms).
 
     Intermediate promotion order is NOT asserted here — only final state.
     """
-    WAITLIST_SIZE = 5
+    WAITLIST_SIZE = 4
     slot_id = str(slot.id)
 
-    # Confirmed seat.
+    # Pending confirmation seat.
     r_a = client.post(
         "/reservations",
         json={"slot_id": slot_id, "customer_id": str(uuid.uuid4())},
@@ -187,7 +187,7 @@ def test_concurrent_cancel_confirmed_and_waitlisted_reservations(
     assert r_a.json()["reservation"]["status"] == "pending_confirmation"
     a_id: str = r_a.json()["reservation"]["id"]
 
-    # Waitlisted seats (W1 .. W5, created in ascending created_at order).
+    # Waitlisted seats (W1 .. W4, created in ascending created_at order).
     waitlist_ids: list[str] = []
     for _ in range(WAITLIST_SIZE):
         r = client.post(
@@ -202,9 +202,9 @@ def test_concurrent_cancel_confirmed_and_waitlisted_reservations(
         assert r.json()["reservation"]["status"] == "waitlisted"
         waitlist_ids.append(r.json()["reservation"]["id"])
 
-    all_ids = [a_id] + waitlist_ids  # 6 total
+    all_ids = [a_id] + waitlist_ids  # 5 total
 
-    # Fire all 6 cancel requests in parallel.
+    # Fire all 5 cancel requests in parallel.
     with ThreadPoolExecutor(max_workers=len(all_ids)) as executor:
         futures = [
             executor.submit(_post_cancel, client, rid) for rid in all_ids

@@ -9,9 +9,6 @@ from app.models.reservation import Reservation
 from app.models.restaurant import RestaurantSlot
 from app.schemas.reservation import ReservationCreate
 
-DEFAULT_WAITLIST_CAPACITY = 20
-
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -139,10 +136,10 @@ def create_reservation(db: Session, data: ReservationCreate) -> tuple[Reservatio
             )
             .count()
         )
-        if waitlist_count >= DEFAULT_WAITLIST_CAPACITY:
+        if waitlist_count >= slot.waitlist_capacity:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="waitlist_full",
+                detail={"error_code": "WAITLIST_FULL"},
             )
         new_status = "waitlisted"
         expires_at = None
@@ -204,15 +201,16 @@ def cancel_reservation(db: Session, reservation_id: UUID) -> Reservation:
     if reservation.status == "cancelled":
         return reservation
 
-    was_confirmed = reservation.status == "confirmed"
+    was_occupied = reservation.status in ("confirmed", "pending_confirmation")
 
     now = datetime.now(timezone.utc)
     reservation.status = "cancelled"
     reservation.cancelled_at = now
+    reservation.cancellation_reason = "user_cancelled"
     reservation.updated_at = now
 
-    # Promote the oldest waitlisted reservation when a confirmed one is cancelled.
-    if was_confirmed:
+    # Promote the oldest waitlisted reservation when an occupied seat is freed.
+    if was_occupied:
         candidate = (
             db.query(Reservation)
             .filter(
@@ -224,7 +222,9 @@ def cancel_reservation(db: Session, reservation_id: UUID) -> Reservation:
         )
         # Re-verify status after acquiring slot lock (design-doc race guard).
         if candidate is not None and candidate.status == "waitlisted":
-            candidate.status = "confirmed"
+            candidate.status = "pending_confirmation"
+            candidate.expires_at = now + timedelta(minutes=180)
+            candidate.promoted_from_waitlist_at = now
             candidate.updated_at = now
 
     db.commit()

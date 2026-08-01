@@ -48,17 +48,20 @@ def _cleanup_user(email: str) -> None:
         db.commit()
 
 
-def _make_slot(db: Session, capacity: int = 1) -> tuple[RestaurantSlot, Restaurant]:
+def _make_slot(db: Session, capacity: int = 1, waitlist_capacity: int | None = None) -> tuple[RestaurantSlot, Restaurant]:
     now = datetime.now(timezone.utc)
     restaurant = Restaurant(name=f"pc_{uuid.uuid4().hex[:6]}")
     db.add(restaurant)
     db.flush()
-    slot = RestaurantSlot(
-        restaurant_id=restaurant.id,
-        starts_at=now + timedelta(hours=1),
-        ends_at=now + timedelta(hours=2),
-        capacity=capacity,
-    )
+    kwargs: dict = {
+        "restaurant_id": restaurant.id,
+        "starts_at": now + timedelta(hours=1),
+        "ends_at": now + timedelta(hours=2),
+        "capacity": capacity,
+    }
+    if waitlist_capacity is not None:
+        kwargs["waitlist_capacity"] = waitlist_capacity
+    slot = RestaurantSlot(**kwargs)
     db.add(slot)
     db.commit()
     return slot, restaurant
@@ -737,7 +740,7 @@ def test_concurrent_creates_capacity_3_exact_occupancy(client: TestClient, db: S
     """
     N = 8
     CAPACITY = 3
-    slot, restaurant = _make_slot(db, capacity=CAPACITY)
+    slot, restaurant = _make_slot(db, capacity=CAPACITY, waitlist_capacity=N - CAPACITY)
     customer_ids = [str(uuid.uuid4()) for _ in range(N)]
 
     def do_create(customer_id: str):

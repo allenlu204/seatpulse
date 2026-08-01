@@ -195,7 +195,7 @@ def test_token_cancel_confirmed_promotes_oldest_waitlisted(
     db.expire_all()
     w1_db = db.get(Reservation, uuid.UUID(w1["id"]))
     w2_db = db.get(Reservation, uuid.UUID(w2["id"]))
-    assert w1_db.status == "confirmed", f"w1 expected confirmed, got {w1_db.status}"
+    assert w1_db.status == "pending_confirmation", f"w1 expected pending_confirmation, got {w1_db.status}"
     assert w2_db.status == "waitlisted", f"w2 expected waitlisted, got {w2_db.status}"
 
 
