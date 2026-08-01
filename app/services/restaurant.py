@@ -15,7 +15,7 @@ def create_restaurant(db: Session, data: RestaurantCreate) -> Restaurant:
 
 
 def get_restaurants(db: Session) -> list[Restaurant]:
-    return db.query(Restaurant).all()
+    return db.query(Restaurant).filter(Restaurant.is_active == True).all()  # noqa: E712
 
 
 def get_restaurant(db: Session, restaurant_id: UUID) -> Restaurant | None:
