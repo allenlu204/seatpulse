@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import HTTPException, status
+from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -110,6 +111,68 @@ def _assert_slot_match(existing: Reservation, requested_slot_id: UUID) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Queue-position helpers (no lock required — read-only computation)
+# ---------------------------------------------------------------------------
+
+def _compute_queue_position(db: Session, reservation: Reservation) -> int:
+    """
+    Return the 1-based FIFO position of a waitlisted reservation within its slot.
+
+    Counts all waitlisted rows for the same slot that precede this one under
+    the promotion order (created_at ASC, id ASC). Matches _promote_one_waitlisted
+    exactly so position-1 is always the next row to be promoted.
+
+    Must only be called when reservation.status == 'waitlisted'.
+    """
+    count_before = (
+        db.query(func.count(Reservation.id))
+        .filter(
+            Reservation.slot_id == reservation.slot_id,
+            Reservation.status == "waitlisted",
+            or_(
+                Reservation.created_at < reservation.created_at,
+                and_(
+                    Reservation.created_at == reservation.created_at,
+                    Reservation.id < reservation.id,
+                ),
+            ),
+        )
+        .scalar()
+    )
+    return (count_before or 0) + 1
+
+
+def _attach_queue_positions(db: Session, reservations: list[Reservation]) -> None:
+    """
+    For every waitlisted row in the list, compute and attach queue_position as a
+    Python attribute. Non-waitlisted rows are left untouched (schema default = None).
+
+    Uses one query per distinct slot_id to avoid N+1 and to reflect the full queue
+    across all customers (not only the owner's rows), so positions are accurate.
+    """
+    waitlisted = [r for r in reservations if r.status == "waitlisted"]
+    if not waitlisted:
+        return
+    for slot_id in {r.slot_id for r in waitlisted}:
+        queue_ids = [
+            row_id
+            for (row_id,) in (
+                db.query(Reservation.id)
+                .filter(
+                    Reservation.slot_id == slot_id,
+                    Reservation.status == "waitlisted",
+                )
+                .order_by(Reservation.created_at.asc(), Reservation.id.asc())
+                .all()
+            )
+        ]
+        position_map = {row_id: pos + 1 for pos, row_id in enumerate(queue_ids)}
+        for r in waitlisted:
+            if r.slot_id == slot_id:
+                r.queue_position = position_map.get(r.id)
+
+
+# ---------------------------------------------------------------------------
 # Public read helpers
 # ---------------------------------------------------------------------------
 
@@ -134,6 +197,8 @@ def get_by_lookup_token(
         )
     if expire_stale:
         reservation = _expire_if_overdue(db, reservation)
+    if reservation.status == "waitlisted":
+        reservation.queue_position = _compute_queue_position(db, reservation)
     return reservation
 
 
@@ -359,7 +424,9 @@ def get_reservations_for_owner(
         )
     else:
         q = q.order_by(Reservation.created_at.desc(), Reservation.id.desc())
-    return q.limit(100).all()
+    reservations = q.limit(100).all()
+    _attach_queue_positions(db, reservations)
+    return reservations
 
 
 def cancel_reservation_for_owner(

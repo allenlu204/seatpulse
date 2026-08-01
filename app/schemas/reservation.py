@@ -28,6 +28,7 @@ class ReservationRead(BaseModel):
     cancelled_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    queue_position: int | None = None
 
     model_config = {"from_attributes": True}
 
