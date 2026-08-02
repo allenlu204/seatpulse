@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { API_MODE }              from '../api/client'
 import { listRestaurants, listSlotsByRestaurant } from '../api/restaurants'
@@ -12,8 +12,36 @@ import ReservationForm           from '../components/reservation/ReservationForm
 import ReservationResultPanel    from '../components/reservation/ReservationResultPanel'
 import Button                    from '../components/ui/Button'
 import SectionHeader             from '../components/ui/SectionHeader'
+import Select                    from '../components/ui/Select'
+import EmptyState                from '../components/ui/EmptyState'
 
 const isLive = API_MODE === 'live'
+
+/**
+ * Local-calendar-day key for a slot's `startsAt` ISO timestamp.
+ *
+ * Timezone strategy: uses the browser's local Date getters (getFullYear /
+ * getMonth / getDate), never a UTC getter and never a substring of the raw
+ * ISO string — a substring of `starts_at` (which is UTC) would shift the
+ * calendar day for any user not on UTC+0 (e.g. a 23:00 UTC slot is already
+ * "tomorrow" for UTC+2 users). This key is the single source of truth for
+ * grouping slots into dates and for matching the date dropdown's value.
+ */
+function toLocalDateKey(isoString) {
+  const d = new Date(isoString)
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function toLocalDateLabel(isoString) {
+  return new Date(isoString).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  })
+}
 
 export default function Reservation() {
   const { isAuthenticated, token, user, handleUnauthorized } = useAuth()
@@ -25,6 +53,9 @@ export default function Reservation() {
   const [slotsLoading, setSlotsLoading]         = useState(false)
   const [selectedRestaurantId, setSelectedRestaurantId] = useState(null)
   const [selectedSlotId, setSelectedSlotId]     = useState(null)
+  // User-chosen local date key (YYYY-MM-DD). null = no explicit override yet,
+  // so the earliest available date (dateGroups[0]) is used — see effectiveDate.
+  const [selectedDate, setSelectedDate]         = useState(null)
   const [formData, setFormData] = useState({
     name: '',
     partySize: '2',
@@ -63,11 +94,76 @@ export default function Reservation() {
   const selectedRestaurant = restaurants.find((r) => r.id === selectedRestaurantId) ?? null
   const selectedSlot       = slots.find((s) => s.id === selectedSlotId) ?? null
 
+  // Group the already-fetched slots by local calendar date. The backend
+  // returns every slot for the restaurant unfiltered (~42 per restaurant in
+  // the demo seed: 7 days × 6 daily time ranges) — this is why "too many"
+  // times appear without this grouping step. Filtering happens entirely
+  // client-side over data already returned by GET /restaurants/{id}/slots;
+  // no new backend call or field is required.
+  const dateGroups = useMemo(() => {
+    const map = new Map()
+    for (const s of slots) {
+      if (!s.startsAt) continue
+      const key = toLocalDateKey(s.startsAt)
+      if (!map.has(key)) map.set(key, { key, label: toLocalDateLabel(s.startsAt) })
+    }
+    return [...map.values()].sort((a, b) => a.key.localeCompare(b.key))
+  }, [slots])
+
+  // Resolved date: the user's explicit choice if it's still valid for the
+  // current slot set, otherwise the earliest available date. Deriving this
+  // instead of storing it means restaurant switches (which reset
+  // selectedDate to null) re-default automatically once slots load, with no
+  // extra effect and no flash of the unfiltered list.
+  const effectiveDate = (selectedDate && dateGroups.some((g) => g.key === selectedDate))
+    ? selectedDate
+    : (dateGroups[0]?.key ?? null)
+
+  const slotsForDate = useMemo(
+    () => (effectiveDate ? slots.filter((s) => s.startsAt && toLocalDateKey(s.startsAt) === effectiveDate) : []),
+    [slots, effectiveDate]
+  )
+
   function handleSelectRestaurant(id) {
     setSelectedRestaurantId(id)
     setSelectedSlotId(null)
+    setSelectedDate(null)
     setResult(null)
     setLiveData(null)
+  }
+
+  // Local-only reset: restores the six-restaurant view. Never calls a cancel
+  // endpoint or mutates any backend reservation — this only clears local
+  // selection state used to drive the restaurant/date/slot UI.
+  //
+  // Guarded while `result` is set: a result can represent a real,
+  // backend-persisted outcome (e.g. 'waitlisted') that the guest/member has
+  // no other way to see again (guests have no account view). Silently
+  // clearing it here would look like the reset undid or cancelled that
+  // reservation, when the backend record is untouched. The restaurant
+  // selector hides the reset control under the same condition (see
+  // `resettable` prop below) so this is defense in depth, not the only guard.
+  function handleResetRestaurant() {
+    if (result) return
+    setSelectedRestaurantId(null)
+    setSelectedSlotId(null)
+    setSelectedDate(null)
+    setResult(null)
+    setLiveData(null)
+  }
+
+  function handleSelectDate(dateKey) {
+    setSelectedDate(dateKey)
+    // Selecting a dropdown/time-block is a single shared handler (handleSelectSlot)
+    // reading/writing selectedSlotId, so the dropdown and the time-block grid stay
+    // in sync automatically. Here we only clear the slot if it no longer belongs
+    // to the newly chosen date.
+    if (selectedSlotId) {
+      const stillValid = slots.some(
+        (s) => s.id === selectedSlotId && s.startsAt && toLocalDateKey(s.startsAt) === dateKey
+      )
+      if (!stillValid) setSelectedSlotId(null)
+    }
   }
 
   function handleSelectSlot(id) {
@@ -210,12 +306,14 @@ export default function Reservation() {
               restaurants={restaurants}
               selectedId={selectedRestaurantId}
               onSelect={handleSelectRestaurant}
+              onReset={handleResetRestaurant}
+              resettable={!result}
             />
           )}
         </div>
       </section>
 
-      {/* ── Step 2: Slot selector ── */}
+      {/* ── Step 2: Date + time selection ── */}
       {selectedRestaurantId && (
         <section style={sectionLight}>
           <div className="sp-container">
@@ -224,11 +322,54 @@ export default function Reservation() {
                 Loading available times…
               </p>
             ) : (
-              <SlotSelector
-                slots={slots}
-                selectedSlotId={selectedSlotId}
-                onSelect={handleSelectSlot}
-              />
+              <>
+                {dateGroups.length > 0 && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: 'var(--space-4)',
+                      maxWidth: '520px',
+                      marginBottom: 'var(--space-8)',
+                    }}
+                  >
+                    <Select
+                      id="reservation-date"
+                      label="Date"
+                      value={effectiveDate ?? ''}
+                      onChange={(e) => handleSelectDate(e.target.value)}
+                      options={dateGroups.map((g) => ({ value: g.key, label: g.label }))}
+                      style={{ flex: '1 1 200px' }}
+                    />
+                    <Select
+                      id="reservation-time"
+                      label="Time"
+                      value={selectedSlotId ?? ''}
+                      onChange={(e) => handleSelectSlot(e.target.value)}
+                      placeholder="選擇時段"
+                      disabled={slotsForDate.length === 0}
+                      options={slotsForDate.map((s) => ({
+                        value: s.id,
+                        label: `${s.timeLabel} · ${s.serviceLabel}`,
+                      }))}
+                      style={{ flex: '1 1 200px' }}
+                    />
+                  </div>
+                )}
+
+                {slotsForDate.length > 0 ? (
+                  <SlotSelector
+                    slots={slotsForDate}
+                    selectedSlotId={selectedSlotId}
+                    onSelect={handleSelectSlot}
+                  />
+                ) : (
+                  <EmptyState
+                    title="沒有可預約的時段"
+                    message="請選擇其他日期，或稍後再試。"
+                  />
+                )}
+              </>
             )}
           </div>
         </section>

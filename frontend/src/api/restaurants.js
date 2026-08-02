@@ -98,6 +98,7 @@ function _normalizeSlot(s) {
   return {
     id:              String(s.id),
     restaurantId:    String(s.restaurant_id),
+    startsAt:        s.starts_at, // raw ISO timestamp — source of truth for date-grouping in the UI
     timeLabel:       _formatTimeLabel(s.starts_at, s.ends_at),
     serviceLabel:    _formatServiceLabel(s.starts_at),
     capacity:        s.capacity,
