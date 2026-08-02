@@ -17,7 +17,7 @@
  * by ID. No single-reservation GET endpoint is available on this branch.
  */
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { useNavigate, Navigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import {
   lookupReservationByToken,
@@ -117,7 +117,9 @@ export default function PendingConfirmationView({
             setServerNow(res.serverNow)
             setLoadState('found')
           } else {
-            navigate('/account/reservations', { replace: true })
+            // No matching pending_confirmation reservation — stay on the page
+            // and show an in-place empty state instead of redirecting away.
+            setLoadState('no_pending')
           }
         } else {
           setLoadState('error')
@@ -226,19 +228,37 @@ export default function PendingConfirmationView({
     )
   }
 
-  // ── Not found ────────────────────────────────────────────────────────────
+  // ── Not found (guest: invalid/unavailable token) ───────────────────────────
+  // Stays on the page — never auto-redirects, per the locked Confirmation spec.
   if (loadState === 'not_found') {
-    if (mode === 'member') return <Navigate to="/account/reservations" replace />
     return (
       <div style={{ padding: 'var(--space-10) 0', maxWidth: '480px' }}>
         <p style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 var(--space-4)', lineHeight: 1.2 }}>
-          Reservation not found.
+          找不到這筆訂位
         </p>
         <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', color: 'var(--color-text-secondary)', lineHeight: 1.65, margin: '0 0 var(--space-8)' }}>
-          We could not find this reservation. It may have expired or the link may be incorrect.
+          這筆訂位可能已過期，或連結不正確。請確認連結是否正確，或重新建立訂位。
         </p>
         <a href="/" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--color-primary)', textDecoration: 'underline' }}>
-          Back to home
+          回首頁
+        </a>
+      </div>
+    )
+  }
+
+  // ── No pending reservation (member: ?id= did not match any pending row) ────
+  // Stays on the page — never auto-redirects, per the locked Confirmation spec.
+  if (loadState === 'no_pending') {
+    return (
+      <div style={{ padding: 'var(--space-10) 0', maxWidth: '480px' }}>
+        <p style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 var(--space-4)', lineHeight: 1.2 }}>
+          目前沒有待確認訂位
+        </p>
+        <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', color: 'var(--color-text-secondary)', lineHeight: 1.65, margin: '0 0 var(--space-8)' }}>
+          找不到這筆待確認的訂位，可能已確認、取消或連結已失效。
+        </p>
+        <a href="/account/reservations" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--color-primary)', textDecoration: 'underline' }}>
+          前往我的訂位
         </a>
       </div>
     )
@@ -270,7 +290,8 @@ export default function PendingConfirmationView({
 
   const showCountdown    = isPending && !isExpired && Boolean(r.expires_at) && Boolean(serverNow)
   const showExpiredMsg   = isPending && isExpired
-  const showConfirmActions = isPending && !isExpired
+  // Confirm stays visible (disabled) through expiry — see the button below.
+  const showConfirmActions = isPending
 
   return (
     <div style={{ maxWidth: '560px' }}>
@@ -362,27 +383,30 @@ export default function PendingConfirmationView({
         </p>
       )}
 
-      {/* Confirm + Cancel actions (pending, not expired) */}
+      {/* Confirm + Cancel actions (pending). Confirm stays visible but disabled
+          once expired; Cancel preserves its prior expired-hidden behavior. */}
       {showConfirmActions && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', marginBottom: 'var(--space-4)' }}>
           <Button
             variant="primary"
             size="lg"
-            disabled={isConfirming}
+            disabled={isConfirming || isExpired}
             onClick={handleConfirm}
-            style={{ width: '100%', opacity: isConfirming ? 0.65 : 1 }}
+            style={{ width: '100%', opacity: (isConfirming || isExpired) ? 0.65 : 1 }}
           >
             {isConfirming ? 'Confirming…' : 'Confirm reservation'}
           </Button>
-          <Button
-            variant="ghost"
-            size="md"
-            disabled={isCancelling}
-            onClick={handleCancel}
-            style={{ width: '100%', opacity: isCancelling ? 0.65 : 1 }}
-          >
-            {isCancelling ? 'Cancelling…' : 'Cancel this reservation'}
-          </Button>
+          {!isExpired && (
+            <Button
+              variant="ghost"
+              size="md"
+              disabled={isCancelling}
+              onClick={handleCancel}
+              style={{ width: '100%', opacity: isCancelling ? 0.65 : 1 }}
+            >
+              {isCancelling ? 'Cancelling…' : 'Cancel this reservation'}
+            </Button>
+          )}
         </div>
       )}
 

@@ -33,6 +33,40 @@ function LoadingShell() {
   )
 }
 
+// Direct-entry empty state: no ?token= and no ?id= present. Stays on /confirmation
+// (no auto-redirect) for both guest and member per the locked Confirmation spec.
+function NoRoutingSignalEmptyState({ mode }) {
+  return (
+    <>
+      <ConfirmationHero />
+      <section style={SECTION}>
+        <div className="sp-container">
+          <div style={{ padding: 'var(--space-10) 0', maxWidth: '480px' }}>
+            <p style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 var(--space-4)', lineHeight: 1.2 }}>
+              目前沒有待確認訂位
+            </p>
+            <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', color: 'var(--color-text-secondary)', lineHeight: 1.65, margin: '0 0 var(--space-8)' }}>
+              {mode === 'member'
+                ? '您目前沒有待確認的訂位。您可以前往「我的訂位」查看所有訂位，或重新建立一筆新訂位。'
+                : '目前沒有可確認的訂位資訊。您可以重新建立一筆新訂位。'}
+            </p>
+            <div style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
+              {mode === 'member' && (
+                <a href="/account/reservations" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--color-primary)', textDecoration: 'underline' }}>
+                  前往我的訂位
+                </a>
+              )}
+              <a href="/reservation" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--color-primary)', textDecoration: 'underline' }}>
+                建立新訂位
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </>
+  )
+}
+
 export default function Confirmation() {
   // All hooks must come before any conditional returns (Rules of Hooks)
   const [searchParams] = useSearchParams()
@@ -92,11 +126,10 @@ export default function Confirmation() {
       )
     }
 
-    // 3. Live mode with no routing signal — redirect to a useful destination
+    // 3. Live mode with no routing signal — stay on the page and show an
+    // in-place empty state (no auto-redirect) for both guest and member.
     if (isInitializing) return <LoadingShell />
-    return isAuthenticated
-      ? <Navigate to="/account/reservations" replace />
-      : <Navigate to="/reservation" replace />
+    return <NoRoutingSignalEmptyState mode={isAuthenticated ? 'member' : 'guest'} />
   }
 
   // ── Mock / demo experience ────────────────────────────────────────────────

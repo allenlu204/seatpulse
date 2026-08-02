@@ -3,17 +3,35 @@ import { Link, NavLink } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import '../../styles/wix-home.css'
 
-const NAV_LINKS = [
-  { label: 'HOME',        to: '/' },
-  { label: 'RESERVATION', to: '/reservation' },
-  { label: 'ABOUT',       to: '/about' },
-  { label: 'FUTURE',      to: '/future' },
-  { label: 'THANKS',      to: '/thanks' },
+// Order matches the locked header spec:
+// Guest:  HOME, RESERVATION, WAITLIST, CONFIRMATION, ABOUT, FUTURE, REGISTER, LOGIN
+// Member: HOME, RESERVATION, WAITLIST, CONFIRMATION, MY RESERVATIONS, THANKS, ABOUT, FUTURE, LOGOUT
+const PRIMARY_NAV_LINKS = [
+  { label: 'HOME',         to: '/' },
+  { label: 'RESERVATION',  to: '/reservation' },
+  { label: 'WAITLIST',     to: '/waitlist' },
+  { label: 'CONFIRMATION', to: '/confirmation' },
+]
+
+const MEMBER_ONLY_NAV_LINKS = [
+  { label: 'MY RESERVATIONS', to: '/account/reservations' },
+  { label: 'THANKS',          to: '/thanks' },
+]
+
+const TAIL_NAV_LINKS = [
+  { label: 'ABOUT',  to: '/about' },
+  { label: 'FUTURE', to: '/future' },
 ]
 
 export default function WixHomeHeader() {
   const { user, logout } = useAuth()
   const [mobileOpen, setMobileOpen] = useState(false)
+
+  const navLinks = [
+    ...PRIMARY_NAV_LINKS,
+    ...(user ? MEMBER_ONLY_NAV_LINKS : []),
+    ...TAIL_NAV_LINKS,
+  ]
 
   function closeMobile() {
     setMobileOpen(false)
@@ -33,7 +51,7 @@ export default function WixHomeHeader() {
         </Link>
 
         <nav className="wix-home-header__nav" aria-label="Main navigation">
-          {NAV_LINKS.map(({ label, to }) => (
+          {navLinks.map(({ label, to }) => (
             <NavLink
               key={label}
               to={to}
@@ -47,25 +65,20 @@ export default function WixHomeHeader() {
 
         <div className="wix-home-header__auth">
           {user ? (
-            <>
-              <Link to="/account/reservations" className="wix-home-header__auth-link">
-                MY RESERVATIONS
-              </Link>
-              <button
-                type="button"
-                className="wix-home-header__auth-btn"
-                onClick={logout}
-              >
-                LOG OUT
-              </button>
-            </>
+            <button
+              type="button"
+              className="wix-home-header__auth-btn"
+              onClick={logout}
+            >
+              LOGOUT
+            </button>
           ) : (
             <>
               <Link to="/register" className="wix-home-header__auth-link">
                 REGISTER
               </Link>
               <Link to="/login" className="wix-home-header__auth-link">
-                LOG IN
+                LOGIN
               </Link>
             </>
           )}
@@ -105,7 +118,7 @@ export default function WixHomeHeader() {
               className="wix-home-header__mobile-auth-btn"
               onClick={() => { logout(); closeMobile() }}
             >
-              LOG OUT
+              LOGOUT
             </button>
           ) : (
             <Link
@@ -113,12 +126,12 @@ export default function WixHomeHeader() {
               className="wix-home-header__mobile-auth-link"
               onClick={closeMobile}
             >
-              LOG IN
+              LOGIN
             </Link>
           )}
         </div>
 
-        {NAV_LINKS.map(({ label, to }) => (
+        {navLinks.map(({ label, to }) => (
           <div key={label} className="wix-home-header__mobile-item">
             <Link
               to={to}
@@ -130,17 +143,7 @@ export default function WixHomeHeader() {
           </div>
         ))}
 
-        {user ? (
-          <div className="wix-home-header__mobile-item">
-            <Link
-              to="/account/reservations"
-              className="wix-home-header__mobile-link"
-              onClick={closeMobile}
-            >
-              MY RESERVATIONS
-            </Link>
-          </div>
-        ) : (
+        {!user && (
           <div className="wix-home-header__mobile-item">
             <Link
               to="/register"
