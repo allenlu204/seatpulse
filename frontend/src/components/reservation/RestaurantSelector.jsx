@@ -61,13 +61,20 @@ export default function RestaurantSelector({ restaurants, selectedId, onSelect, 
                 borderRadius: 'var(--card-radius)',
                 ...(hasSelection
                   ? {
-                      flex: '0 1 320px',
+                      flex: isHidden ? '0 1 0px' : '0 1 320px',
                       maxWidth: isHidden ? 0 : '360px',
+                      // maxHeight:0 on hidden cards matters as much as maxWidth:0 —
+                      // without it, a 0-width flex item still reports its normal
+                      // content height (the Card's fixed-height media block plus
+                      // text), which the flex row's default `align-items: stretch`
+                      // then uses to size the *entire* row, leaving a large blank
+                      // gap where the five invisible cards' full height still is.
+                      maxHeight: isHidden ? 0 : 'none',
                       opacity: isHidden ? 0 : 1,
                       transform: isHidden ? 'scale(0.85)' : 'scale(1)',
                       overflow: 'hidden',
                       pointerEvents: isHidden ? 'none' : 'auto',
-                      transition: 'opacity 0.25s ease, transform 0.25s ease, max-width 0.25s ease',
+                      transition: 'opacity 0.25s ease, transform 0.25s ease, max-width 0.25s ease, max-height 0.25s ease',
                     }
                   : null),
               }}
@@ -124,7 +131,7 @@ export default function RestaurantSelector({ restaurants, selectedId, onSelect, 
                   <div
                     style={{
                       display: 'flex',
-                      alignItems: 'center',
+                      alignItems: 'flex-start',
                       justifyContent: 'space-between',
                       gap: 'var(--space-3)',
                     }}
@@ -136,6 +143,9 @@ export default function RestaurantSelector({ restaurants, selectedId, onSelect, 
                         fontWeight: 700,
                         color: 'var(--color-text-primary)',
                         margin: 0,
+                        minWidth: 0,
+                        overflowWrap: 'break-word',
+                        wordBreak: 'break-word',
                       }}
                     >
                       {r.name}

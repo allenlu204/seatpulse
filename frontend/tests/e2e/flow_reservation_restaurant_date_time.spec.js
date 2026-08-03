@@ -40,6 +40,12 @@
 
 import { test, expect } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { mkdirSync } from 'node:fs'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const SS_DIR = path.resolve(__dirname, '../../e2e/screenshots')
 
 // Overridable so this spec's direct API calls (restaurant/slot/reservation
 // fixture setup) can be pointed at the same backend instance the
@@ -99,6 +105,8 @@ const dateAKey = toLocalDateKey(DATE_A_RANGES[0][0])
 const dateBKey = toLocalDateKey(DATE_B_RANGES[0][0])
 
 test.beforeAll(async ({ request }) => {
+  mkdirSync(SS_DIR, { recursive: true })
+
   const rResp = await request.post(`${API}/restaurants`, {
     data: { name: restaurantName },
   })
@@ -319,4 +327,92 @@ test('three-state slot rendering, allow_waitlist sync, and state-C guards (API-S
   // prop (an <h2>) — scoped to the heading role to avoid an ambiguous
   // substring match against unrelated body copy elsewhere on the page.
   await expect(page.getByRole('heading', { name: 'Added to the waitlist.' })).toBeVisible({ timeout: 10_000 })
+})
+
+// ── Round 3A: Home sashimi image + Reservation visual polish evidence ──────
+//
+// This test does NOT re-assert every functional detail already proved above
+// (restaurant/date/time selection, three-state rendering, allow_waitlist
+// sync, payload correctness) — it reuses the exact same fixtures created in
+// beforeAll and adds ADDITIONAL, purely visual/layout evidence on top,
+// without weakening or replacing any Round 1/2 assertion. Screenshots use a
+// distinct `flow7-` prefix so they never overwrite Round 1/2 evidence.
+async function assertNoHorizontalOverflow(page) {
+  const overflowing = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1
+  )
+  expect(overflowing).toBe(false)
+}
+
+test('Round 3A: Home sashimi image and Reservation visual polish (desktop + mobile)', async ({ page, viewport }) => {
+  const suffix = viewport && viewport.width <= 400 ? 'mobile' : 'desktop'
+
+  // ── 1/2/3. Home sashimi image fully visible, not stretched, no horizontal overflow ──
+  await page.goto('/')
+  const catchHeading = page.getByRole('heading', { name: 'Catch of the Date From the Future' })
+  await catchHeading.scrollIntoViewIfNeeded()
+  await expect(catchHeading).toBeVisible()
+  const catchSection = page.locator('section').filter({ has: catchHeading })
+  const sashimiImg = catchSection.locator('img')
+  await expect(sashimiImg).toBeVisible()
+  // object-fit: contain is the mechanism that guarantees "complete image,
+  // no cropping, no distortion" — asserting the computed style is a direct,
+  // non-flaky proof (pixel-ratio math on a screenshot would be more fragile).
+  await expect(sashimiImg).toHaveCSS('object-fit', 'contain')
+  await assertNoHorizontalOverflow(page)
+  await page.screenshot({ path: path.join(SS_DIR, `flow7-home-${suffix}.png`), fullPage: true })
+
+  // ── 4/13/14. Reservation initial state usable, no overflow ──
+  await page.goto('/reservation')
+  await page.waitForSelector('h3')
+  const restaurantSection = page.locator('section').filter({ has: page.getByText('Choose a venue') })
+  const restaurantCards = restaurantSection.locator('[role="button"]')
+  expect(await restaurantCards.count()).toBeGreaterThanOrEqual(6)
+  await assertNoHorizontalOverflow(page)
+  await page.screenshot({ path: path.join(SS_DIR, `flow7-reservation-initial-${suffix}.png`), fullPage: true })
+
+  // ── 5. Selected restaurant is centered; 重新選擇餐廳 visible ──
+  await restaurantSection.getByRole('heading', { name: restaurantName }).click()
+  await expect(page.getByRole('button', { name: '重新選擇餐廳' })).toBeVisible()
+  const cardsWrapper = restaurantCards.first().locator('xpath=..')
+  await expect(cardsWrapper).toHaveCSS('justify-content', 'center')
+
+  // ── 6/7/8. One-day-only display; date control usable; dropdown/block sync ──
+  const slotSection = page.locator('section').filter({ has: page.getByText('Select a time slot') })
+  await expect(slotSection.locator('[role="button"]')).toHaveCount(6)
+  const dateSelect = page.locator('#reservation-date')
+  const timeSelect = page.locator('#reservation-time')
+  await expect(dateSelect).toBeVisible()
+  await slotSection.locator('[role="button"]').first().click()
+  await expect(timeSelect).toHaveValue(String(dateASlotIds[0]))
+  await assertNoHorizontalOverflow(page)
+  await page.screenshot({ path: path.join(SS_DIR, `flow7-reservation-selected-${suffix}.png`), fullPage: true })
+
+  // Back to the six-restaurant view (local-only; no cancel request), then
+  // into the three-state fixture restaurant for the state-visual evidence.
+  await page.getByRole('button', { name: '重新選擇餐廳' }).click()
+  await restaurantSection.getByRole('heading', { name: stateRestaurantName }).click()
+
+  // ── 9/10/11. State A/B/C remain correct: diagonal (B), white/disabled/labelled (C) ──
+  const stateSlotSection = page.locator('section').filter({ has: page.getByText('Select a time slot') })
+  const stateCards = stateSlotSection.locator('[role="button"]')
+  await expect(stateCards).toHaveCount(3)
+  const cardA = stateCards.nth(0)
+  const cardB = stateCards.nth(1)
+  const cardC = stateCards.nth(2)
+  await expect(cardB).toContainText('已滿・開放候補')
+  await expect(cardB.locator('> div').first()).toHaveCSS('background-image', /linear-gradient/)
+  await expect(cardC).toContainText('候補已滿')
+  await expect(cardC.locator('> div').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(cardC).toHaveAttribute('aria-disabled', 'true')
+  const optionC = page.locator('#reservation-time').locator(`option[value="${stateSlotIds.C}"]`)
+  await expect(optionC).toBeDisabled()
+  await assertNoHorizontalOverflow(page)
+  await page.screenshot({ path: path.join(SS_DIR, `flow7-reservation-states-${suffix}.png`), fullPage: true })
+
+  // ── 12. Reservation form/result area remains visible after a State-A pick ──
+  await cardA.click()
+  await expect(page.getByRole('heading', { name: 'Fill in your details' })).toBeVisible()
+  await assertNoHorizontalOverflow(page)
+  await page.screenshot({ path: path.join(SS_DIR, `flow7-reservation-form-${suffix}.png`), fullPage: true })
 })

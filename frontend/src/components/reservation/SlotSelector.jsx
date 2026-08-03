@@ -1,4 +1,4 @@
-import { Card, CapacityMeter, SectionHeader } from '../ui'
+import { Card, CapacityMeter } from '../ui'
 
 /**
  * Three-state slot rendering (API-SLOT-02). States are read directly from
@@ -24,15 +24,11 @@ const DIAGONAL_LINE_BACKGROUND =
 export default function SlotSelector({ slots, selectedSlotId, onSelect }) {
   if (!slots.length) return null
 
+  // Step 2's own heading ("Select a time slot") now lives in Reservation.jsx,
+  // covering the date picker, time dropdown, and this grid as one cohesive
+  // step — this component renders only the time-cell grid itself.
   return (
     <div>
-      <SectionHeader
-        eyebrow="Step 2 of 3"
-        title="Select a time slot"
-        description="Each slot shows its confirmed seat count. Select one with available seats, or choose a slot with waitlist availability to join the queue."
-        style={{ marginBottom: 'var(--space-10)' }}
-      />
-
       <div
         style={{
           display: 'grid',

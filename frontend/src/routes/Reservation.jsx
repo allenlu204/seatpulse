@@ -341,10 +341,21 @@ export default function Reservation() {
         </div>
       </section>
 
-      {/* ── Step 2: Date + time selection ── */}
+      {/* ── Step 2: Date + time selection ──
+          One heading now covers the date picker, time dropdown, and the
+          slot grid as a single cohesive step (previously SlotSelector had
+          its own separate "Step 2 of 3" heading below the date/time
+          controls, which read as two disconnected steps). */}
       {selectedRestaurantId && (
         <section style={sectionLight}>
           <div className="sp-container">
+            <SectionHeader
+              eyebrow="Step 2 of 3"
+              title="Select a time slot"
+              description="Pick a date, then choose one of that day's time slots below."
+              style={{ marginBottom: 'var(--space-10)' }}
+            />
+
             {slotsLoading ? (
               <p style={{ fontFamily: 'var(--font-ui)', color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)' }}>
                 Loading available times…
@@ -354,37 +365,59 @@ export default function Reservation() {
                 {dateGroups.length > 0 && (
                   <div
                     style={{
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      gap: 'var(--space-4)',
-                      maxWidth: '520px',
+                      background: 'var(--color-surface)',
+                      border: '1px solid var(--color-border)',
+                      borderRadius: 'var(--card-radius)',
+                      padding: 'var(--space-6)',
                       marginBottom: 'var(--space-8)',
                     }}
                   >
-                    <Select
-                      id="reservation-date"
-                      label="Date"
-                      value={effectiveDate ?? ''}
-                      onChange={(e) => handleSelectDate(e.target.value)}
-                      options={dateGroups.map((g) => ({ value: g.key, label: g.label }))}
-                      style={{ flex: '1 1 200px' }}
-                    />
-                    <Select
-                      id="reservation-time"
-                      label="Time"
-                      value={selectedSlotId ?? ''}
-                      onChange={(e) => handleSelectSlot(e.target.value)}
-                      placeholder="選擇時段"
-                      disabled={slotsForDate.length === 0}
-                      options={slotsForDate.map((s) => ({
-                        value: s.id,
-                        label: s.isWaitlistFull
-                          ? `${s.timeLabel} · ${s.serviceLabel}（候補已滿）`
-                          : `${s.timeLabel} · ${s.serviceLabel}`,
-                        disabled: Boolean(s.isWaitlistFull),
-                      }))}
-                      style={{ flex: '1 1 200px' }}
-                    />
+                    <p
+                      style={{
+                        fontFamily: 'var(--font-ui)',
+                        fontSize: 'var(--text-xs)',
+                        fontWeight: 600,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.06em',
+                        color: 'var(--color-text-secondary)',
+                        margin: '0 0 var(--space-4)',
+                      }}
+                    >
+                      Date &amp; Time
+                    </p>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: 'var(--space-4)',
+                        maxWidth: '520px',
+                      }}
+                    >
+                      <Select
+                        id="reservation-date"
+                        label="Date"
+                        value={effectiveDate ?? ''}
+                        onChange={(e) => handleSelectDate(e.target.value)}
+                        options={dateGroups.map((g) => ({ value: g.key, label: g.label }))}
+                        style={{ flex: '1 1 200px' }}
+                      />
+                      <Select
+                        id="reservation-time"
+                        label="Time"
+                        value={selectedSlotId ?? ''}
+                        onChange={(e) => handleSelectSlot(e.target.value)}
+                        placeholder="選擇時段"
+                        disabled={slotsForDate.length === 0}
+                        options={slotsForDate.map((s) => ({
+                          value: s.id,
+                          label: s.isWaitlistFull
+                            ? `${s.timeLabel} · ${s.serviceLabel}（候補已滿）`
+                            : `${s.timeLabel} · ${s.serviceLabel}`,
+                          disabled: Boolean(s.isWaitlistFull),
+                        }))}
+                        style={{ flex: '1 1 200px' }}
+                      />
+                    </div>
                   </div>
                 )}
 

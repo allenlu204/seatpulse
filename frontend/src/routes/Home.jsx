@@ -52,24 +52,26 @@ export default function Home() {
         </Link>
       </WixHomeSection>
 
-      {/* ── 5. Catch of the Date From the Future — image-02 (sashimi board) as bg ── */}
-      <section
-        className="wix-home-catch-section"
-        aria-labelledby="catch-heading"
-        style={{ backgroundImage: "url('/wix-home/home-image-02.avif')" }}
+      {/* ── 5. Catch of the Date From the Future — image-02 (sashimi board),
+             reuses WixHomeSection's proven object-fit:contain image column so
+             the complete sashimi image displays without cropping (previously
+             a full-bleed `background-size: cover` background-image, which
+             cropped it) ── */}
+      <WixHomeSection
+        imageSrc="/wix-home/home-image-02.avif"
+        imageAlt="Sashimi board — catch of the date"
+        dark={false}
       >
-        <div className="wix-home-catch-section__overlay">
-          <h2 id="catch-heading" className="wix-home-section__heading">
-            Catch of the Date From the Future
-          </h2>
-          <p className="wix-home-section__body">
-            View the list that your reservation is ready to confirm.
-          </p>
-          <Link to="/waitlist" className="wix-home-section__btn">
-            WAITLIST
-          </Link>
-        </div>
-      </section>
+        <h2 className="wix-home-section__heading">
+          Catch of the Date From the Future
+        </h2>
+        <p className="wix-home-section__body">
+          View the list that your reservation is ready to confirm.
+        </p>
+        <Link to="/waitlist" className="wix-home-section__btn">
+          WAITLIST
+        </Link>
+      </WixHomeSection>
 
       {/* ── 6. Making deal with a memorable journey / Confirmation — image-06 (overhead platter) ── */}
       <WixHomeSection

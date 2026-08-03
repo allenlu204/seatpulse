@@ -552,40 +552,6 @@
   max-height: 500px;
 }
 
-/* ─── CATCH OF THE DATE SECTION (sashimi as bg + cream overlay) ─── */
-.wix-home-catch-section {
-  background-size: cover;
-  background-position: center;
-  color: var(--wh-teal);
-  display: flex;
-  min-height: 580px;
-  border-bottom: var(--wh-line-width) solid var(--wh-line-color);
-}
-
-.wix-home-catch-section__overlay {
-  flex: 0 0 50%;
-  background-color: rgba(255, 246, 235, 0.90);
-  backdrop-filter: blur(2px);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 72px;
-  gap: 24px;
-  box-sizing: border-box;
-  border-right: var(--wh-line-width) solid rgba(0, 55, 61, 0.25);
-}
-
-.wix-home-catch-section .wix-home-section__btn {
-  border-color: var(--wh-teal);
-  color: var(--wh-teal);
-}
-
-.wix-home-catch-section .wix-home-section__btn:hover {
-  background-color: var(--wh-teal);
-  color: var(--wh-cream);
-}
-
 /* ─── SECTION SUBHEADING (geo font, for "Order a wonderful moment.") ─── */
 .wix-home-section__subheading {
   font-family: var(--wh-geo);
@@ -898,17 +864,6 @@
     padding: 72px 40px;
   }
 
-  .wix-home-catch-section {
-    min-height: unset;
-  }
-
-  .wix-home-catch-section__overlay {
-    flex: 0 0 100%;
-    padding: 60px 44px;
-    min-height: 380px;
-    border-right: none;
-  }
-
   /* hide vertical rails and column dividers at tablet (stacked layout) */
   .wix-home-section--centered::before,
   .wix-home-section--centered::after,
@@ -1027,11 +982,6 @@
 
   .wix-home-section__image-col {
     min-height: 280px;
-  }
-
-  .wix-home-catch-section__overlay {
-    padding: 48px 24px;
-    min-height: 300px;
   }
 
   .wix-home-image-band__img {
