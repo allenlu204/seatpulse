@@ -130,3 +130,296 @@ test('waitlist queue position matches API value', async ({ page, request, viewpo
   // Assert "Cancel waitlist" button is present
   await expect(page.getByRole('button', { name: /cancel waitlist/i })).toBeVisible()
 })
+
+/**
+ * Flow 5 (FE-WAIT-02): live /waitlist page — real member data, no fake queue.
+ *
+ * Each test below sets up its own isolated restaurant/slot so it can run
+ * independently of the Flow 2 fixtures above (which must remain untouched —
+ * requirement 16: "existing member Waitlist queue-position regression
+ * remains valid").
+ */
+
+const wlUid = Date.now() + 1 // offset from the Flow 2 uid to avoid any collision
+const wlPassword = 'E2eTest1234!'
+
+async function registerAndLogin(request, email) {
+  await request.post(`${API}/auth/register`, {
+    data: { email, password: wlPassword, name: 'E2E FE-WAIT-02' },
+  })
+  const loginResp = await request.post(`${API}/auth/login`, {
+    data: { email, password: wlPassword },
+  })
+  return (await loginResp.json()).access_token
+}
+
+async function createRestaurantAndSlot(request, name, capacity, waitlistCapacity = 4) {
+  const rResp = await request.post(`${API}/restaurants`, { data: { name } })
+  expect(rResp.ok()).toBeTruthy()
+  const restaurant = await rResp.json()
+
+  const sResp = await request.post(`${API}/restaurants/${restaurant.id}/slots`, {
+    data: {
+      starts_at: '2028-12-01T18:00:00Z',
+      ends_at:   '2028-12-01T20:00:00Z',
+      capacity,
+      waitlist_capacity: waitlistCapacity,
+    },
+  })
+  expect(sResp.ok()).toBeTruthy()
+  const slot = await sResp.json()
+  return { restaurant, slot }
+}
+
+async function injectToken(page, token) {
+  await page.addInitScript(([key, t]) => {
+    window.sessionStorage.setItem(key, t)
+  }, [TOKEN_KEY, token])
+}
+
+test.describe('Live Waitlist page (FE-WAIT-02)', () => {
+  test('guest /waitlist shows a login-required state and no fake order', async ({ page, viewport }) => {
+    const suffix = viewport && viewport.width <= 400 ? 'mobile' : 'desktop'
+
+    await page.goto('/waitlist')
+    await expect(page).toHaveURL(/\/waitlist$/)
+
+    // Chinese login-required guidance, with Login/Register actions.
+    await expect(page.getByText('查看目前的候位訂位需要先登入會員帳號', { exact: false })).toBeVisible()
+    const loginLink = page.getByRole('link', { name: '登入' })
+    const registerLink = page.getByRole('link', { name: '註冊' })
+    await expect(loginLink).toBeVisible()
+    await expect(registerLink).toBeVisible()
+    await expect(loginLink).toHaveAttribute('href', '/login')
+    await expect(registerLink).toHaveAttribute('href', '/register')
+
+    // No fake queue/order data anywhere on the page.
+    for (const fakeName of ['Jordan M.', 'Sam T.', 'Riley K.', 'Morgan L.']) {
+      await expect(page.getByText(fakeName, { exact: true })).toHaveCount(0)
+    }
+
+    await page.screenshot({ path: path.join(SS_DIR, `flow5-${suffix}-guest-login-required.png`) })
+  })
+
+  test('member card shows required fields, collapsed queue detail, and only the current user highlighted', async ({ page, request, viewport }) => {
+    const suffix = viewport && viewport.width <= 400 ? 'mobile' : 'desktop'
+    const emailFill = `e2e-f5fill-${wlUid}-${suffix}@example.com`
+    const emailFirst = `e2e-f5first-${wlUid}-${suffix}@example.com`
+    const emailSelf = `e2e-f5self-${wlUid}-${suffix}@example.com`
+
+    const { slot } = await createRestaurantAndSlot(request, `E2E-F5-CARD-${wlUid}-${suffix}`, 1)
+
+    const tokenFill = await registerAndLogin(request, emailFill)
+    await request.post(`${API}/me/reservations`, {
+      data: { slot_id: slot.id, idempotency_key: `f5fill-${wlUid}-${suffix}` },
+      headers: { Authorization: `Bearer ${tokenFill}` },
+    })
+
+    const tokenFirst = await registerAndLogin(request, emailFirst)
+    await request.post(`${API}/me/reservations`, {
+      data: { slot_id: slot.id, idempotency_key: `f5first-${wlUid}-${suffix}`, allow_waitlist: true },
+      headers: { Authorization: `Bearer ${tokenFirst}` },
+    })
+
+    const tokenSelf = await registerAndLogin(request, emailSelf)
+    const selfResp = await request.post(`${API}/me/reservations`, {
+      data: { slot_id: slot.id, idempotency_key: `f5self-${wlUid}-${suffix}`, allow_waitlist: true },
+      headers: { Authorization: `Bearer ${tokenSelf}` },
+    })
+    const selfBody = await selfResp.json()
+    expect(selfBody.reservation?.status).toBe('waitlisted')
+    // queue_position is only attached on GET /me/reservations (list), not on
+    // the create response — verify via the same list endpoint the UI itself
+    // calls (mirrors flow_member_waitlist_queue_position.spec.js's Flow 2 pattern).
+    const selfListResp = await request.get(`${API}/me/reservations`, {
+      headers: { Authorization: `Bearer ${tokenSelf}` },
+    })
+    const selfListBody = await selfListResp.json()
+    const selfItem = selfListBody.items?.find((r) => r.id === selfBody.reservation.id)
+    expect(selfItem?.queue_position).toBe(2)
+
+    await injectToken(page, tokenSelf)
+    await page.goto('/waitlist')
+
+    // Card fields (requirement 4).
+    await expect(page.getByText(`E2E-F5-CARD-${wlUid}-${suffix}`, { exact: true })).toBeVisible()
+    await expect(page.getByText('Reservation date', { exact: true })).toBeVisible()
+    await expect(page.getByText('Time range', { exact: true })).toBeVisible()
+    await expect(page.getByText('候位中', { exact: true })).toBeVisible() // Chinese status
+    await expect(page.getByText('第 2 位', { exact: true })).toBeVisible() // queue position
+    await expect(page.getByText('Created at (Asia/Taipei)', { exact: true })).toBeVisible()
+
+    // Q91 (locked, Option A): party size is intentionally omitted for v1 —
+    // no label, no placeholder text, no fabricated value.
+    await expect(page.getByText('Party size', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('後端未提供此欄位', { exact: false })).toHaveCount(0)
+
+    // Collapsed by default (requirement 5) — no anonymous rows yet.
+    await expect(page.getByText('您的位置', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('#1', { exact: true })).toHaveCount(0)
+
+    // Expand (requirement 6).
+    await page.getByRole('button', { name: '查看候位情況' }).click()
+    await expect(page.getByText('#1', { exact: true })).toBeVisible()
+    await expect(page.getByText('#2', { exact: true })).toBeVisible()
+
+    // Only the current user's row is highlighted (requirement 7) — exactly one '您的位置'.
+    await expect(page.getByText('您的位置', { exact: true })).toHaveCount(1)
+
+    // No other customer's name or email appears anywhere (requirement 8).
+    await expect(page.getByText(emailFirst, { exact: false })).toHaveCount(0)
+    await expect(page.getByText(emailFill, { exact: false })).toHaveCount(0)
+    await expect(page.getByText('E2E FE-WAIT-02', { exact: false })).toHaveCount(0)
+
+    await page.screenshot({ path: path.join(SS_DIR, `flow5-${suffix}-member-card-expanded.png`) })
+
+    // Collapsing again hides the rows.
+    await page.getByRole('button', { name: '查看候位情況' }).click()
+    await expect(page.getByText('您的位置', { exact: true })).toHaveCount(0)
+  })
+
+  test('cancellation uses the existing cancel endpoint and only removes the card on success', async ({ page, request, viewport }) => {
+    const suffix = viewport && viewport.width <= 400 ? 'mobile' : 'desktop'
+    const emailFill = `e2e-f5cfill-${wlUid}-${suffix}@example.com`
+    const emailCancel = `e2e-f5cancel-${wlUid}-${suffix}@example.com`
+
+    // capacity=1 + a filler reservation, so the test member actually lands
+    // on 'waitlisted' (not 'confirmed') — matching the card test's pattern.
+    const { slot } = await createRestaurantAndSlot(request, `E2E-F5-CANCEL-${wlUid}-${suffix}`, 1)
+    const tokenFill = await registerAndLogin(request, emailFill)
+    await request.post(`${API}/me/reservations`, {
+      data: { slot_id: slot.id, idempotency_key: `f5cfill-${wlUid}-${suffix}` },
+      headers: { Authorization: `Bearer ${tokenFill}` },
+    })
+
+    const tokenCancel = await registerAndLogin(request, emailCancel)
+    const cancelSetupResp = await request.post(`${API}/me/reservations`, {
+      data: { slot_id: slot.id, idempotency_key: `f5cancel-${wlUid}-${suffix}`, allow_waitlist: true },
+      headers: { Authorization: `Bearer ${tokenCancel}` },
+    })
+    expect((await cancelSetupResp.json()).reservation?.status).toBe('waitlisted')
+
+    await injectToken(page, tokenCancel)
+    await page.goto('/waitlist')
+    await expect(page.getByText(`E2E-F5-CANCEL-${wlUid}-${suffix}`, { exact: true })).toBeVisible()
+
+    // Force the cancel request to fail once, to prove a failed API response
+    // does not falsely remove the card (requirement 11).
+    let interceptedOnce = false
+    await page.route('**/me/reservations/*/cancel', async (route) => {
+      if (!interceptedOnce) {
+        interceptedOnce = true
+        await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'forced_test_failure' }) })
+        return
+      }
+      await route.continue()
+    })
+
+    await page.getByRole('button', { name: '取消候補' }).click()
+    await expect(page.getByText('取消候補失敗，請再試一次。', { exact: true })).toBeVisible({ timeout: 10_000 })
+    // Card must still be present after the failed attempt.
+    await expect(page.getByText(`E2E-F5-CANCEL-${wlUid}-${suffix}`, { exact: true })).toBeVisible()
+
+    // Second click hits the real (existing) cancel endpoint and succeeds.
+    const [cancelResponse] = await Promise.all([
+      page.waitForResponse((res) => /\/me\/reservations\/.+\/cancel$/.test(res.url()) && res.request().method() === 'POST'),
+      page.getByRole('button', { name: '取消候補' }).click(),
+    ])
+    expect(cancelResponse.status()).toBe(200) // requirement 9: real existing endpoint, real 200
+
+    // Card removed only after the confirmed success (requirement 10).
+    await expect(page.getByText(`E2E-F5-CANCEL-${wlUid}-${suffix}`, { exact: true })).toHaveCount(0, { timeout: 10_000 })
+  })
+
+  test('promoted reservation shows the success message, hides queue position, and links to Confirmation', async ({ page, request, viewport }) => {
+    const suffix = viewport && viewport.width <= 400 ? 'mobile' : 'desktop'
+    const emailHolder = `e2e-f5holder-${wlUid}-${suffix}@example.com`
+    const emailPromoted = `e2e-f5promo-${wlUid}-${suffix}@example.com`
+
+    const { slot } = await createRestaurantAndSlot(request, `E2E-F5-PROMO-${wlUid}-${suffix}`, 1)
+
+    const tokenHolder = await registerAndLogin(request, emailHolder)
+    const holderResp = await request.post(`${API}/me/reservations`, {
+      data: { slot_id: slot.id, idempotency_key: `f5holder-${wlUid}-${suffix}` },
+      headers: { Authorization: `Bearer ${tokenHolder}` },
+    })
+    const holderId = (await holderResp.json()).reservation.id
+
+    const tokenPromoted = await registerAndLogin(request, emailPromoted)
+    const promotedResp = await request.post(`${API}/me/reservations`, {
+      data: { slot_id: slot.id, idempotency_key: `f5promo-${wlUid}-${suffix}`, allow_waitlist: true },
+      headers: { Authorization: `Bearer ${tokenPromoted}` },
+    })
+    const promotedId = (await promotedResp.json()).reservation.id
+
+    // Cancelling the confirmed holder promotes the (only) waitlisted entry.
+    const cancelResp = await request.post(`${API}/me/reservations/${holderId}/cancel`, {
+      headers: { Authorization: `Bearer ${tokenHolder}` },
+    })
+    expect(cancelResp.ok()).toBeTruthy()
+
+    await injectToken(page, tokenPromoted)
+    await page.goto('/waitlist')
+
+    // Success message (requirement 12).
+    await expect(page.getByText('恭喜您候補成功，可前往 Confirmation 頁面決定是否完成這筆訂單', { exact: true })).toBeVisible({ timeout: 10_000 })
+
+    // No queue position shown for a promoted card (requirement 13).
+    await expect(page.getByText('Queue position', { exact: true })).toHaveCount(0)
+    await expect(page.getByText(/^第 \d+ 位$/)).toHaveCount(0)
+
+    // Navigates to the existing Confirmation route/identifier strategy (requirement 14).
+    await page.getByRole('link', { name: '查看確認頁面' }).click()
+    await expect(page).toHaveURL(new RegExp(`/confirmation\\?id=${promotedId}`))
+    await expect(page.getByText(/Please confirm your reservation\.|Confirmation window has closed\./)).toBeVisible({ timeout: 10_000 })
+
+    await page.screenshot({ path: path.join(SS_DIR, `flow5-${suffix}-promoted-card.png`) })
+  })
+
+  test('an already-expired promoted reservation is not retained in the active area', async ({ page, request, viewport }) => {
+    const suffix = viewport && viewport.width <= 400 ? 'mobile' : 'desktop'
+    const emailExpired = `e2e-f5expired-${wlUid}-${suffix}@example.com`
+    const tokenExpired = await registerAndLogin(request, emailExpired)
+
+    await injectToken(page, tokenExpired)
+
+    // Intercept the real GET /me/reservations response and inject one
+    // synthetic, clearly-labeled test fixture item — an already-expired
+    // promoted reservation — to verify the client-side server_now/expires_at
+    // filter (not a browser-clock deadline) excludes it. This does not
+    // change what the running app displays for real data; it only proves
+    // the filter rule using a controlled test fixture, as explicitly
+    // permitted by the task's test-mocking allowance.
+    await page.route('**/me/reservations', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue()
+      const response = await route.fetch()
+      const json = await response.json()
+      json.items = [
+        ...json.items,
+        {
+          id: 'e2e-f5-synthetic-expired',
+          slot_id: 'e2e-synthetic-slot',
+          restaurant_id: 'e2e-synthetic-restaurant',
+          status: 'pending_confirmation',
+          expires_at: '2020-01-01T00:00:00Z',
+          confirmed_at: null,
+          promoted_from_waitlist_at: '2019-12-31T23:00:00Z',
+          cancellation_reason: null,
+          starts_at: '2020-01-01T18:00:00Z',
+          ends_at: '2020-01-01T20:00:00Z',
+          cancelled_at: null,
+          created_at: '2019-12-31T22:00:00Z',
+          updated_at: '2019-12-31T23:00:00Z',
+          queue_position: null,
+        },
+      ]
+      await route.fulfill({ response, json })
+    })
+
+    await page.goto('/waitlist')
+    // Empty-state renders (no real active items, and the expired synthetic
+    // one is correctly excluded) — requirement 15.
+    await expect(page.getByText('目前沒有候位中的訂位。', { exact: true })).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('恭喜您候補成功', { exact: false })).toHaveCount(0)
+  })
+})
