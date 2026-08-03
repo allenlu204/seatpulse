@@ -23,8 +23,12 @@ const _actionButtonStyle = {
 export default function GuestWaitlistLoginPrompt() {
   return (
     <section
+      className="wl-functional-area"
       style={{
-        background: 'var(--color-bg)',
+        // Round 3A: same cream tone as WaitlistHero (which now sits directly
+        // below this section) so the page background reads as one continuous
+        // block, not a seam between two different tones.
+        background: 'var(--waitlist-cream)',
         paddingTop: 'var(--space-16)',
         paddingBottom: 'var(--space-16)',
       }}
@@ -60,12 +64,14 @@ export default function GuestWaitlistLoginPrompt() {
           <div style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
             <Link
               to="/login"
+              className="wl-link-button"
               style={{ ..._actionButtonStyle, background: 'var(--color-primary)', color: 'var(--color-primary-fg)' }}
             >
               登入
             </Link>
             <Link
               to="/register"
+              className="wl-link-button"
               style={{ ..._actionButtonStyle, background: 'transparent', color: 'var(--color-text-primary)', border: '1.5px solid var(--color-border)' }}
             >
               註冊

@@ -129,9 +129,14 @@ export default function WaitlistActiveCard({ r, restaurantLabel, isBusy, anyBusy
 
   return (
     <div
+      className="wl-card"
       style={{
         background:    'var(--color-surface)',
         border:        '1px solid var(--color-border)',
+        // Promoted cards get a distinct left accent border (a shape/position
+        // cue, not just a color swap) in addition to their own message text
+        // and confirm-styled button — never relying on color alone.
+        borderLeft:    isPromoted ? '4px solid var(--waitlist-sunlight-gold)' : '1px solid var(--color-border)',
         borderRadius:  'var(--card-radius)',
         padding:       'var(--space-6)',
         display:       'flex',
@@ -154,7 +159,7 @@ export default function WaitlistActiveCard({ r, restaurantLabel, isBusy, anyBusy
         </p>
       )}
 
-      <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
+      <p className="wl-card__restaurant" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
         {restaurantLabel}
       </p>
 
@@ -204,6 +209,7 @@ export default function WaitlistActiveCard({ r, restaurantLabel, isBusy, anyBusy
         {isPromoted ? (
           <Link
             to={`/confirmation?id=${encodeURIComponent(String(r.id))}`}
+            className="wl-link-button"
             style={{
               fontFamily:     'var(--font-ui)',
               fontSize:       'var(--text-sm)',

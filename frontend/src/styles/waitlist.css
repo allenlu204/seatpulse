@@ -1,0 +1,31 @@
+/*
+ * SeatPulse Waitlist — Round 3A visual integration.
+ *
+ * Layout / overflow-safety / background-continuity rules only — no new
+ * colors are introduced here, only existing design tokens from
+ * frontend/src/index.css (e.g. --waitlist-cream, --color-primary).
+ *
+ * Scope: frontend/src/routes/Waitlist.jsx and frontend/src/components/waitlist/*.
+ */
+
+/* Card list: keeps rows readable at wide desktop viewports instead of
+   stretching to the full .sp-container width. */
+.wl-card-list {
+  width: 100%;
+  max-width: 640px;
+}
+
+/* Restaurant name: long/unbroken names wrap instead of forcing horizontal
+   scroll or overflowing the card. */
+.wl-card__restaurant {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Plain <Link> elements styled as buttons (e.g. 查看確認頁面, 登入, 註冊) don't
+   use the shared .sp-btn class, so they need their own focus-visible ring to
+   match the rest of the app's keyboard-focus treatment. */
+.wl-link-button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}

@@ -8,6 +8,7 @@ import {
   DEMO_SLOT_ID,
   DEMO_RESTAURANT_ID,
 } from '../data/mockWaitlistQueue'
+import '../styles/waitlist.css'
 import WaitlistHero from '../components/waitlist/WaitlistHero'
 import SlotFullPanel from '../components/waitlist/SlotFullPanel'
 import WaitlistForm from '../components/waitlist/WaitlistForm'
@@ -79,10 +80,10 @@ export default function Waitlist() {
   if (API_MODE === 'live') {
     return (
       <>
-        <WaitlistHero />
-
+        {/* AREA 1 — live Waitlist functionality. Rendered first so it appears
+            above the existing Wix-inspired informational composition (Round 3A). */}
         {isInitializing ? (
-          <section style={{ background: 'var(--color-bg)', paddingTop: 'var(--space-16)', paddingBottom: 'var(--space-16)' }}>
+          <section style={{ background: 'var(--waitlist-cream)', paddingTop: 'var(--space-16)', paddingBottom: 'var(--space-16)' }}>
             <div className="sp-container">
               <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
                 載入中…
@@ -95,10 +96,14 @@ export default function Waitlist() {
           <GuestWaitlistLoginPrompt />
         )}
 
+        {/* AREA 2 — existing Wix-inspired informational composition, preserved
+            and moved below the live functional area. WaitlistHero's gold
+            top border (--waitlist-sunlight-gold) now doubles as the visual
+            divider between the two areas; both share the same cream tone
+            (--waitlist-cream), so there is no background seam. */}
+        <WaitlistHero />
         <PromotionExplanation />
-
         <WaitlistCancellationCard />
-
         <WaitlistRulesCard />
       </>
     )

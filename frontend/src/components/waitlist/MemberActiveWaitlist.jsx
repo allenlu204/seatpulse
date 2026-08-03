@@ -146,8 +146,12 @@ export default function MemberActiveWaitlist() {
 
   return (
     <section
+      className="wl-functional-area"
       style={{
-        background: 'var(--color-bg)',
+        // Round 3A: same cream tone as WaitlistHero (which now sits directly
+        // below this section) so the page background reads as one continuous
+        // block, not a seam between two different tones.
+        background: 'var(--waitlist-cream)',
         paddingTop: 'var(--space-16)',
         paddingBottom: 'var(--space-16)',
       }}
@@ -195,7 +199,7 @@ export default function MemberActiveWaitlist() {
               message="目前沒有候位中的訂位。"
             />
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+            <div className="wl-card-list" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
               {active.map((r) => (
                 <WaitlistActiveCard
                   key={r.id}

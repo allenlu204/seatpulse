@@ -423,3 +423,187 @@ test.describe('Live Waitlist page (FE-WAIT-02)', () => {
     await expect(page.getByText('恭喜您候補成功', { exact: false })).toHaveCount(0)
   })
 })
+
+/**
+ * Flow 6 (Round 3A): visual integration of the live Waitlist functionality
+ * above the existing Wix-inspired informational composition. Does not
+ * re-test Round 2 behavior (covered above) — only the new layout ordering,
+ * background continuity, and overflow/wrapping safety.
+ */
+test.describe('Waitlist visual integration (Round 3A)', () => {
+  test('guest: functional area appears above informational content, full page has no horizontal overflow', async ({ page, viewport }) => {
+    const suffix = viewport && viewport.width <= 400 ? 'mobile' : 'desktop'
+
+    await page.goto('/waitlist')
+
+    // AREA 1 (functional) must appear above AREA 2 (informational Hero).
+    const functionalBox = await page.getByText('Sign in to view your waitlist', { exact: true }).boundingBox()
+    const heroBox = await page.getByRole('heading', { name: /Join the waitlist/ }).boundingBox()
+    expect(functionalBox).not.toBeNull()
+    expect(heroBox).not.toBeNull()
+    expect(functionalBox.y).toBeLessThan(heroBox.y)
+
+    // Informational composition remains present below (requirement 8).
+    await expect(page.getByText('How promotion works', { exact: true })).toBeVisible()
+    await expect(page.getByText('How the waitlist works', { exact: true })).toBeVisible()
+
+    // No horizontal overflow anywhere on the page (requirement 4).
+    const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
+    expect(hasHorizontalOverflow).toBe(false)
+
+    // Background continuity: the functional section and the Hero section
+    // directly below it share the same computed background color — no
+    // abrupt white gap or seam (requirement 9 / visual requirement 11).
+    const functionalBg = await page.locator('section.wl-functional-area').evaluate((el) => getComputedStyle(el).backgroundColor)
+    const heroBg = await page.getByRole('heading', { name: /Join the waitlist/ }).evaluate((el) => getComputedStyle(el.closest('section')).backgroundColor)
+    expect(functionalBg).toBe(heroBg)
+
+    await page.screenshot({ path: path.join(SS_DIR, `flow6-${suffix}-guest-full-page.png`), fullPage: true })
+  })
+
+  test('member: live cards appear above informational content, no fake orders, background continuous', async ({ page, request, viewport }) => {
+    const suffix = viewport && viewport.width <= 400 ? 'mobile' : 'desktop'
+    const emailFill = `e2e-f6fill-${wlUid}-${suffix}@example.com`
+    const emailSelf = `e2e-f6self-${wlUid}-${suffix}@example.com`
+    const restaurantName = `E2E-F6-CARD-${wlUid}-${suffix}`
+
+    const { slot } = await createRestaurantAndSlot(request, restaurantName, 1)
+    const tokenFill = await registerAndLogin(request, emailFill)
+    await request.post(`${API}/me/reservations`, {
+      data: { slot_id: slot.id, idempotency_key: `f6fill-${wlUid}-${suffix}` },
+      headers: { Authorization: `Bearer ${tokenFill}` },
+    })
+    const tokenSelf = await registerAndLogin(request, emailSelf)
+    await request.post(`${API}/me/reservations`, {
+      data: { slot_id: slot.id, idempotency_key: `f6self-${wlUid}-${suffix}`, allow_waitlist: true },
+      headers: { Authorization: `Bearer ${tokenSelf}` },
+    })
+
+    await injectToken(page, tokenSelf)
+    await page.goto('/waitlist')
+
+    // Live card appears above the informational Hero (requirement 1/2).
+    const cardBox = await page.getByText(restaurantName, { exact: true }).boundingBox()
+    const heroBox = await page.getByRole('heading', { name: /Join the waitlist/ }).boundingBox()
+    expect(cardBox.y).toBeLessThan(heroBox.y)
+
+    // No fake orders in live mode (requirement 11) and Q91 still enforced (requirement 10).
+    for (const fakeName of ['Jordan M.', 'Sam T.', 'Riley K.', 'Morgan L.']) {
+      await expect(page.getByText(fakeName, { exact: true })).toHaveCount(0)
+    }
+    await expect(page.getByText('Party size', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('後端未提供此欄位', { exact: false })).toHaveCount(0)
+
+    // Informational composition still present below (requirement 8).
+    await expect(page.getByText('Cancelling a waitlist entry', { exact: true })).toBeVisible()
+
+    const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
+    expect(hasHorizontalOverflow).toBe(false)
+
+    await page.screenshot({ path: path.join(SS_DIR, `flow6-${suffix}-member-full-page.png`), fullPage: true })
+  })
+
+  test('long restaurant name wraps, expanded queue stays readable, and cancel button stays usable', async ({ page, request, viewport }) => {
+    const suffix = viewport && viewport.width <= 400 ? 'mobile' : 'desktop'
+    const longName = `E2E-F6-LongName-ThisRestaurantNameIsIntentionallyVeryLongToProveItWrapsSafelyInsteadOfOverflowingTheCard-${wlUid}-${suffix}`
+    const emailFill = `e2e-f6lfill-${wlUid}-${suffix}@example.com`
+    const emailFirst = `e2e-f6lfirst-${wlUid}-${suffix}@example.com`
+    const emailSelf = `e2e-f6lself-${wlUid}-${suffix}@example.com`
+
+    const { slot } = await createRestaurantAndSlot(request, longName, 1)
+    const tokenFill = await registerAndLogin(request, emailFill)
+    await request.post(`${API}/me/reservations`, {
+      data: { slot_id: slot.id, idempotency_key: `f6lfill-${wlUid}-${suffix}` },
+      headers: { Authorization: `Bearer ${tokenFill}` },
+    })
+    const tokenFirst = await registerAndLogin(request, emailFirst)
+    await request.post(`${API}/me/reservations`, {
+      data: { slot_id: slot.id, idempotency_key: `f6lfirst-${wlUid}-${suffix}`, allow_waitlist: true },
+      headers: { Authorization: `Bearer ${tokenFirst}` },
+    })
+    const tokenSelf = await registerAndLogin(request, emailSelf)
+    await request.post(`${API}/me/reservations`, {
+      data: { slot_id: slot.id, idempotency_key: `f6lself-${wlUid}-${suffix}`, allow_waitlist: true },
+      headers: { Authorization: `Bearer ${tokenSelf}` },
+    })
+
+    await injectToken(page, tokenSelf)
+    await page.goto('/waitlist')
+    await expect(page.getByText(longName, { exact: true })).toBeVisible()
+
+    // Long name wraps within the viewport — no horizontal overflow (requirement 5/7).
+    let hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
+    expect(hasHorizontalOverflow).toBe(false)
+
+    // Expand the queue — rows remain visible, still no horizontal overflow (requirement 3/4).
+    await page.getByRole('button', { name: '查看候位情況' }).click()
+    await expect(page.getByText('#1', { exact: true })).toBeVisible()
+    await expect(page.getByText('#2', { exact: true })).toBeVisible()
+    await expect(page.getByText('您的位置', { exact: true })).toBeVisible()
+    hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
+    expect(hasHorizontalOverflow).toBe(false)
+
+    // Cancel button stays usable: visible, non-zero clickable area, inside the viewport (requirement 6).
+    const cancelButton = page.getByRole('button', { name: '取消候補' })
+    await expect(cancelButton).toBeVisible()
+    const cancelBox = await cancelButton.boundingBox()
+    expect(cancelBox.width).toBeGreaterThan(20)
+    expect(cancelBox.height).toBeGreaterThan(20)
+    const vw = page.viewportSize().width
+    expect(cancelBox.x + cancelBox.width).toBeLessThanOrEqual(vw + 1)
+
+    await page.screenshot({ path: path.join(SS_DIR, `flow6-${suffix}-long-name-and-queue.png`), fullPage: true })
+  })
+
+  test('promoted card message and button stay visible and distinguishable within the integrated layout', async ({ page, request, viewport }) => {
+    const suffix = viewport && viewport.width <= 400 ? 'mobile' : 'desktop'
+    const emailHolder = `e2e-f6holder-${wlUid}-${suffix}@example.com`
+    const emailPromoted = `e2e-f6promo-${wlUid}-${suffix}@example.com`
+
+    const { slot } = await createRestaurantAndSlot(request, `E2E-F6-PROMO-${wlUid}-${suffix}`, 1)
+
+    const tokenHolder = await registerAndLogin(request, emailHolder)
+    const holderResp = await request.post(`${API}/me/reservations`, {
+      data: { slot_id: slot.id, idempotency_key: `f6holder-${wlUid}-${suffix}` },
+      headers: { Authorization: `Bearer ${tokenHolder}` },
+    })
+    const holderId = (await holderResp.json()).reservation.id
+
+    const tokenPromoted = await registerAndLogin(request, emailPromoted)
+    await request.post(`${API}/me/reservations`, {
+      data: { slot_id: slot.id, idempotency_key: `f6promo-${wlUid}-${suffix}`, allow_waitlist: true },
+      headers: { Authorization: `Bearer ${tokenPromoted}` },
+    })
+
+    const cancelResp = await request.post(`${API}/me/reservations/${holderId}/cancel`, {
+      headers: { Authorization: `Bearer ${tokenHolder}` },
+    })
+    expect(cancelResp.ok()).toBeTruthy()
+
+    await injectToken(page, tokenPromoted)
+    await page.goto('/waitlist')
+
+    const message = page.getByText('恭喜您候補成功，可前往 Confirmation 頁面決定是否完成這筆訂單', { exact: true })
+    const confirmLink = page.getByRole('link', { name: '查看確認頁面' })
+    await expect(message).toBeVisible({ timeout: 10_000 })
+    await expect(confirmLink).toBeVisible()
+
+    // Both stay fully inside the viewport (requirement 5).
+    const vw = page.viewportSize().width
+    const messageBox = await message.boundingBox()
+    const linkBox = await confirmLink.boundingBox()
+    expect(messageBox.x + messageBox.width).toBeLessThanOrEqual(vw + 1)
+    expect(linkBox.x + linkBox.width).toBeLessThanOrEqual(vw + 1)
+
+    // Distinguishable without relying only on color: the promoted card has a
+    // wider left border (a shape/position cue) in addition to its unique
+    // message text and solid-filled action button (visual requirement 8).
+    const promotedCardBorderLeft = await page.locator('.wl-card', { hasText: '恭喜您候補成功' }).evaluate((el) => getComputedStyle(el).borderLeftWidth)
+    expect(promotedCardBorderLeft).toBe('4px')
+
+    const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
+    expect(hasHorizontalOverflow).toBe(false)
+
+    await page.screenshot({ path: path.join(SS_DIR, `flow6-${suffix}-promoted-integration.png`), fullPage: true })
+  })
+})
