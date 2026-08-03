@@ -4,8 +4,10 @@ import { API_MODE } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import { lookupReservationByToken } from '../api/reservations'
 import { listMemberReservations } from '../api/memberReservations'
+import { listRestaurants } from '../api/restaurants'
 import SectionHeader from '../components/ui/SectionHeader'
 import StatusBadge from '../components/ui/StatusBadge'
+import '../styles/thanks.css'
 
 function _fmtTaipei(iso) {
   if (!iso) return '—'
@@ -74,12 +76,12 @@ function ReservationDetail({ reservation, restaurantLabel }) {
       <StatusBadge status={reservation.status} />
 
       {restaurantLabel && (
-        <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
+        <p className="th-restaurant-name" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
           {restaurantLabel}
         </p>
       )}
 
-      <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', margin: 0 }}>
+      <p className="th-dynamic-text" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', margin: 0 }}>
         {_fmtTaipei(reservation.starts_at)} – {_fmtTaipei(reservation.ends_at)}
       </p>
     </div>
@@ -91,7 +93,7 @@ function LoadingThanks() {
     <div style={WRAPPER_S}>
       <div style={INNER_S}>
         <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-          Loading…
+          載入中…
         </p>
       </div>
     </div>
@@ -109,7 +111,7 @@ function EmptyThanks() {
           align="center"
           style={{ marginBottom: 'var(--space-8)' }}
         />
-        <Link to="/" style={BACK_LINK_S}>Return home</Link>
+        <Link to="/" className="th-back-link" style={BACK_LINK_S}>返回首頁</Link>
       </div>
     </div>
   )
@@ -123,11 +125,11 @@ function MemberEmptyThanks() {
         <SectionHeader
           eyebrow="My Account"
           title="No confirmed reservations yet"
-          description="Once your reservation is confirmed, it will appear here."
+          description="訂位確認完成後，將會顯示在這裡。"
           align="center"
           style={{ marginBottom: 'var(--space-8)' }}
         />
-        <Link to="/account/reservations" style={BACK_LINK_S}>My Reservations</Link>
+        <Link to="/account/reservations" className="th-back-link" style={BACK_LINK_S}>查看我的訂位</Link>
       </div>
     </div>
   )
@@ -151,6 +153,23 @@ export default function Thanks() {
   const [memberReservation, setMemberReservation] = useState(
     (memberState?.fromMember && memberState?.reservation) ? memberState.reservation : null
   )
+
+  // Restaurant name for the guest path — same public GET /restaurants + match
+  // by restaurant_id pattern used elsewhere. Member path already receives
+  // restaurantLabel via navigation state / MemberReservations.
+  const [restaurants, setRestaurants] = useState([])
+  useEffect(() => {
+    if (API_MODE !== 'live' || !token) return
+    let active = true
+    listRestaurants().then((list) => {
+      if (active && Array.isArray(list)) setRestaurants(list)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [token])
+  function getRestaurantLabel(restaurantId) {
+    if (!restaurantId) return null
+    return restaurants.find((r) => r.id === String(restaurantId))?.name ?? null
+  }
 
   // Guest token lookup
   useEffect(() => {
@@ -210,11 +229,14 @@ export default function Thanks() {
               <SectionHeader
                 eyebrow="Thank You"
                 title="Thank you for your reservation"
-                description="We look forward to seeing you."
+                description="感謝您的預約，期待您的光臨。"
                 style={{ marginBottom: 'var(--space-8)' }}
               />
-              <ReservationDetail reservation={guestReservation} restaurantLabel={null} />
-              <Link to="/" style={BACK_LINK_S}>Return home</Link>
+              <ReservationDetail
+                reservation={guestReservation}
+                restaurantLabel={getRestaurantLabel(guestReservation.restaurant_id)}
+              />
+              <Link to="/" className="th-back-link" style={BACK_LINK_S}>返回首頁</Link>
             </div>
           </div>
         )
@@ -237,14 +259,14 @@ export default function Thanks() {
               <SectionHeader
                 eyebrow="Thank You"
                 title="Thank you for your reservation"
-                description="We look forward to seeing you."
+                description="感謝您的預約，期待您的光臨。"
                 style={{ marginBottom: 'var(--space-8)' }}
               />
               <ReservationDetail
                 reservation={memberReservation}
                 restaurantLabel={memberState?.restaurantLabel ?? null}
               />
-              <Link to="/account/reservations" style={BACK_LINK_S}>My Reservations</Link>
+              <Link to="/account/reservations" className="th-back-link" style={BACK_LINK_S}>查看我的訂位</Link>
             </div>
           </div>
         )
@@ -265,12 +287,12 @@ export default function Thanks() {
         <SectionHeader
           eyebrow="Thank You"
           title="Thank you for your reservation"
-          description="We look forward to seeing you."
+          description="感謝您的預約，期待您的光臨。"
           align="center"
           style={{ marginBottom: 'var(--space-8)' }}
         />
-        <Link to="/" style={BACK_LINK_S}>
-          Return home
+        <Link to="/" className="th-back-link" style={BACK_LINK_S}>
+          返回首頁
         </Link>
       </div>
     </div>

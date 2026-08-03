@@ -4,7 +4,9 @@ import { API_MODE } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import Input from '../components/ui/Input'
 import Button from '../components/ui/Button'
+import Card from '../components/ui/Card'
 import SectionHeader from '../components/ui/SectionHeader'
+import '../styles/auth.css'
 
 export default function Login() {
   const { login } = useAuth()
@@ -43,8 +45,8 @@ export default function Login() {
   async function handleSubmit(e) {
     e.preventDefault()
     const next = {}
-    if (!email.trim()) next.email = 'Email is required.'
-    if (!password)     next.password = 'Password is required.'
+    if (!email.trim()) next.email = '請輸入電子郵件地址。'
+    if (!password)     next.password = '請輸入密碼。'
     if (Object.keys(next).length) { setErrors(next); return }
     setErrors({})
     setServerError(null)
@@ -53,12 +55,12 @@ export default function Login() {
       const result = await login(email.trim(), password)
       if (result.ok) { navigate('/'); return }
       if (result.status === 401 || result.status === 422) {
-        setServerError('Invalid email or password. Please try again.')
+        setServerError('電子郵件或密碼不正確，請再試一次。')
         return
       }
-      setServerError('Something went wrong. Please try again.')
+      setServerError('發生錯誤，請再試一次。')
     } catch {
-      setServerError('Connection error. Please check your connection and try again.')
+      setServerError('連線發生問題，請確認網路連線後再試一次。')
     } finally {
       setIsSubmitting(false)
     }
@@ -90,6 +92,7 @@ export default function Login() {
 
         {serverError && (
           <div
+            className="auth-error"
             style={{
               background: '#fef2f2',
               border: '1px solid #fca5a5',
@@ -105,45 +108,48 @@ export default function Login() {
           </div>
         )}
 
-        <form
-          onSubmit={handleSubmit}
-          noValidate
-          style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}
-        >
-          <Input
-            id="login-email"
-            name="email"
-            type="email"
-            label="Email address"
-            placeholder="you@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            error={errors.email}
-            autoComplete="email"
-          />
-          <Input
-            id="login-password"
-            name="password"
-            type="password"
-            label="Password"
-            placeholder="Your password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            error={errors.password}
-            autoComplete="current-password"
-          />
-          <Button
-            type="submit"
-            variant="primary"
-            size="lg"
-            disabled={isSubmitting}
-            style={{ width: '100%', opacity: isSubmitting ? 0.65 : 1 }}
+        <Card>
+          <form
+            onSubmit={handleSubmit}
+            noValidate
+            style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}
           >
-            {isSubmitting ? 'Signing in…' : 'Sign in'}
-          </Button>
-        </form>
+            <Input
+              id="login-email"
+              name="email"
+              type="email"
+              label="Email address"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              error={errors.email}
+              autoComplete="email"
+            />
+            <Input
+              id="login-password"
+              name="password"
+              type="password"
+              label="Password"
+              placeholder="Your password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              error={errors.password}
+              autoComplete="current-password"
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              disabled={isSubmitting}
+              style={{ width: '100%', opacity: isSubmitting ? 0.65 : 1 }}
+            >
+              {isSubmitting ? 'Signing in…' : 'Sign in'}
+            </Button>
+          </form>
+        </Card>
 
         <p
+          className="auth-guidance"
           style={{
             fontFamily: 'var(--font-ui)',
             fontSize: 'var(--text-sm)',
@@ -152,9 +158,9 @@ export default function Login() {
             marginTop: 'var(--space-6)',
           }}
         >
-          Don't have an account?{' '}
+          還沒有帳號嗎？{' '}
           <Link to="/register" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
-            Create one
+            建立新帳號
           </Link>
         </p>
       </div>

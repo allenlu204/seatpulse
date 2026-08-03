@@ -29,8 +29,11 @@ import {
   cancelMemberReservation,
   confirmMemberReservation,
 } from '../../api/memberReservations'
+import { listRestaurants } from '../../api/restaurants'
 import { StatusBadge, Button } from '../ui'
 import CountdownTimer from './CountdownTimer'
+import ConfirmationEmptyState from './ConfirmationEmptyState'
+import '../../styles/confirmation.css'
 
 function _fmt(iso) {
   if (!iso) return '—'
@@ -47,8 +50,18 @@ function _fmt(iso) {
 
 function _confirmErrorMsg(errorCode) {
   if (errorCode === 'RESERVATION_EXPIRED')         return '等候逾時，請再次建立訂單。'
-  if (errorCode === 'RESERVATION_NOT_CONFIRMABLE') return 'This reservation cannot be confirmed at this time. Please contact support.'
-  return 'Could not confirm the reservation. Please try again.'
+  if (errorCode === 'RESERVATION_NOT_CONFIRMABLE') return '此訂位目前無法確認，請聯絡客服協助。'
+  return '無法確認訂位，請再試一次。'
+}
+
+// Chinese status label — never render the raw backend status string
+// (e.g. "pending_confirmation") directly to the user.
+function _statusLabel(status) {
+  if (status === 'pending_confirmation') return '待確認'
+  if (status === 'confirmed')            return '已確認'
+  if (status === 'waitlisted')           return '候位中'
+  if (status === 'cancelled')            return '已取消'
+  return status
 }
 
 const LABEL_S = {
@@ -87,7 +100,25 @@ export default function PendingConfirmationView({
   const [confirmError, setConfirmError] = useState(null)
   const [isCancelling, setIsCancelling] = useState(false)
   const [cancelNote,   setCancelNote]   = useState(null)
+  const [restaurants,  setRestaurants]  = useState([])
   const fetchingRef = useRef(false)
+
+  // Restaurant name for display only — same public GET /restaurants + match
+  // by restaurant_id pattern already used by MemberReservations.jsx. Not
+  // required for any locked behavior; purely a visual-hierarchy addition.
+  useEffect(() => {
+    let active = true
+    listRestaurants().then((list) => {
+      if (active && Array.isArray(list)) setRestaurants(list)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [])
+
+  function getRestaurantLabel(restaurantId) {
+    if (!restaurantId) return null
+    const match = restaurants.find((r) => r.id === String(restaurantId))
+    return match?.name ?? null
+  }
 
   const fetchData = useCallback(async () => {
     if (fetchingRef.current) return
@@ -178,7 +209,7 @@ export default function PendingConfirmationView({
 
       setConfirmError(_confirmErrorMsg(res.errorCode))
     } catch {
-      setConfirmError('Could not confirm the reservation. Please try again.')
+      setConfirmError('無法確認訂位，請再試一次。')
     } finally {
       setIsConfirming(false)
     }
@@ -192,9 +223,9 @@ export default function PendingConfirmationView({
         const res = await cancelReservationByToken(token)
         if (res.cancelled) {
           setReservation((r) => ({ ...r, status: 'cancelled' }))
-          setCancelNote('Your reservation has been cancelled.')
+          setCancelNote('您的訂位已取消。')
         } else {
-          setCancelNote('Cancellation could not be completed. Please try again.')
+          setCancelNote('取消失敗，請再試一次。')
         }
       } else {
         const res = await cancelMemberReservation(authToken, reservation.id)
@@ -205,13 +236,13 @@ export default function PendingConfirmationView({
         }
         if (res.ok) {
           setReservation((r) => ({ ...r, status: 'cancelled' }))
-          setCancelNote('Your reservation has been cancelled.')
+          setCancelNote('您的訂位已取消。')
         } else {
-          setCancelNote('Cancellation could not be completed. Please try again.')
+          setCancelNote('取消失敗，請再試一次。')
         }
       }
     } catch {
-      setCancelNote('A network error occurred. Please try again.')
+      setCancelNote('連線發生問題，請再試一次。')
     } finally {
       setIsCancelling(false)
     }
@@ -222,7 +253,7 @@ export default function PendingConfirmationView({
     return (
       <div style={{ padding: 'var(--space-10) 0', textAlign: 'center' }}>
         <p style={{ fontFamily: 'var(--font-ui)', color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)', margin: 0 }}>
-          Loading your reservation…
+          訂位資訊載入中…
         </p>
       </div>
     )
@@ -232,17 +263,11 @@ export default function PendingConfirmationView({
   // Stays on the page — never auto-redirects, per the locked Confirmation spec.
   if (loadState === 'not_found') {
     return (
-      <div style={{ padding: 'var(--space-10) 0', maxWidth: '480px' }}>
-        <p style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 var(--space-4)', lineHeight: 1.2 }}>
-          找不到這筆訂位
-        </p>
-        <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', color: 'var(--color-text-secondary)', lineHeight: 1.65, margin: '0 0 var(--space-8)' }}>
-          這筆訂位可能已過期，或連結不正確。請確認連結是否正確，或重新建立訂位。
-        </p>
-        <a href="/" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--color-primary)', textDecoration: 'underline' }}>
-          回首頁
-        </a>
-      </div>
+      <ConfirmationEmptyState
+        title="找不到這筆訂位"
+        description="這筆訂位可能已過期，或連結不正確。請確認連結是否正確，或重新建立訂位。"
+        actions={<a href="/">回首頁</a>}
+      />
     )
   }
 
@@ -250,34 +275,22 @@ export default function PendingConfirmationView({
   // Stays on the page — never auto-redirects, per the locked Confirmation spec.
   if (loadState === 'no_pending') {
     return (
-      <div style={{ padding: 'var(--space-10) 0', maxWidth: '480px' }}>
-        <p style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 var(--space-4)', lineHeight: 1.2 }}>
-          目前沒有待確認訂位
-        </p>
-        <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', color: 'var(--color-text-secondary)', lineHeight: 1.65, margin: '0 0 var(--space-8)' }}>
-          找不到這筆待確認的訂位，可能已確認、取消或連結已失效。
-        </p>
-        <a href="/account/reservations" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--color-primary)', textDecoration: 'underline' }}>
-          前往我的訂位
-        </a>
-      </div>
+      <ConfirmationEmptyState
+        title="目前沒有待確認訂位"
+        description="找不到這筆待確認的訂位，可能已確認、取消或連結已失效。"
+        actions={<a href="/account/reservations">前往我的訂位</a>}
+      />
     )
   }
 
   // ── Error ────────────────────────────────────────────────────────────────
   if (loadState === 'error') {
     return (
-      <div style={{ padding: 'var(--space-10) 0', maxWidth: '480px' }}>
-        <p style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 var(--space-4)', lineHeight: 1.2 }}>
-          Unable to load reservation.
-        </p>
-        <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', color: 'var(--color-text-secondary)', lineHeight: 1.65, margin: '0 0 var(--space-8)' }}>
-          There was a problem loading this reservation. Please check your connection and try again.
-        </p>
-        <a href="/" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--color-primary)', textDecoration: 'underline' }}>
-          Back to home
-        </a>
-      </div>
+      <ConfirmationEmptyState
+        title="無法載入訂位資訊"
+        description="載入訂位資訊時發生問題，請確認網路連線後再試一次。"
+        actions={<a href="/">回首頁</a>}
+      />
     )
   }
 
@@ -287,6 +300,8 @@ export default function PendingConfirmationView({
   const isConfirmed  = r.status === 'confirmed'
   const isCancelled  = r.status === 'cancelled'
   const isWaitlisted = r.status === 'waitlisted'
+  const isPromoted   = isPending && r.promoted_from_waitlist_at != null
+  const restaurantLabel = getRestaurantLabel(r.restaurant_id)
 
   const showCountdown    = isPending && !isExpired && Boolean(r.expires_at) && Boolean(serverNow)
   const showExpiredMsg   = isPending && isExpired
@@ -300,20 +315,38 @@ export default function PendingConfirmationView({
         <StatusBadge status={showExpiredMsg ? 'cancelled' : r.status} />
       </div>
 
+      {/* Restaurant name — prominent, first thing after the badge, so the
+          card reads "which restaurant / what state" at a glance. */}
+      {restaurantLabel && (
+        <p className="cf-restaurant-name" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-lg)', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 var(--space-2)' }}>
+          {restaurantLabel}
+        </p>
+      )}
+
+      {/* Promoted-from-waitlist context — makes the "why am I here" question
+          understandable without needing to visit My Reservations first. */}
+      {isPromoted && !showExpiredMsg && (
+        <p className="cf-dynamic-text" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--confirmation-sage)', margin: '0 0 var(--space-3)', lineHeight: 1.5 }}>
+          您已從候位遞補成功，請在時限內完成確認。
+        </p>
+      )}
+
       {/* Headline */}
-      <p style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 var(--space-3)', lineHeight: 1.2 }}>
+      <p className="cf-dynamic-text" style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 var(--space-3)', lineHeight: 1.2 }}>
         {isPending && !isExpired && 'Please confirm your reservation.'}
         {showExpiredMsg    && 'Confirmation window has closed.'}
-        {isConfirmed       && 'Reservation confirmed.'}
-        {isCancelled       && 'Reservation cancelled.'}
-        {isWaitlisted      && "You're on the waitlist."}
+        {isConfirmed       && '訂位已確認。'}
+        {isCancelled       && '訂位已取消。'}
+        {isWaitlisted      && '您目前在候位名單中。'}
       </p>
 
-      {/* Countdown */}
+      {/* Countdown — visually prominent (bordered, tinted box) but calm: the
+          page's own sage tone, not a warning color, unless truly urgent
+          (CountdownTimer itself switches to --color-danger under 30s). */}
       {showCountdown && (
-        <div style={{ marginBottom: 'var(--space-5)' }}>
+        <div className="cf-countdown-box">
           <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-xs)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--color-text-secondary)', margin: '0 0 var(--space-2)' }}>
-            Time remaining
+            剩餘時間
           </p>
           <CountdownTimer
             serverNow={serverNow}
@@ -325,25 +358,25 @@ export default function PendingConfirmationView({
 
       {/* Expired message (spec-required Chinese text) */}
       {showExpiredMsg && (
-        <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', color: 'var(--color-danger)', lineHeight: 1.65, margin: '0 0 var(--space-6)' }}>
+        <p className="cf-dynamic-text" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', color: 'var(--color-danger)', lineHeight: 1.65, margin: '0 0 var(--space-6)' }}>
           等候逾時，請再次建立訂單。
         </p>
       )}
 
       {/* Status descriptions (non-pending) */}
       {isConfirmed && (
-        <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', color: 'var(--color-text-secondary)', lineHeight: 1.65, margin: '0 0 var(--space-6)' }}>
-          Your seat is reserved.
+        <p className="cf-dynamic-text" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', color: 'var(--color-text-secondary)', lineHeight: 1.65, margin: '0 0 var(--space-6)' }}>
+          您的座位已保留完成。
         </p>
       )}
       {isCancelled && (
-        <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', color: 'var(--color-text-secondary)', lineHeight: 1.65, margin: '0 0 var(--space-6)' }}>
-          {cancelNote ?? 'This reservation has been cancelled.'}
+        <p className="cf-dynamic-text" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', color: 'var(--color-text-secondary)', lineHeight: 1.65, margin: '0 0 var(--space-6)' }}>
+          {cancelNote ?? '此訂位已取消。'}
         </p>
       )}
       {isWaitlisted && (
-        <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', color: 'var(--color-text-secondary)', lineHeight: 1.65, margin: '0 0 var(--space-6)' }}>
-          {"You're on the waitlist. We'll move you up if a seat opens."}
+        <p className="cf-dynamic-text" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', color: 'var(--color-text-secondary)', lineHeight: 1.65, margin: '0 0 var(--space-6)' }}>
+          目前在候位名單中，若有座位釋出將自動為您遞補。
         </p>
       )}
 
@@ -365,20 +398,20 @@ export default function PendingConfirmationView({
         )}
         <div>
           <p style={LABEL_S}>Status</p>
-          <p style={VALUE_S}>{r.status}</p>
+          <p style={VALUE_S}>{_statusLabel(showExpiredMsg ? 'cancelled' : r.status)}</p>
         </div>
       </div>
 
       {/* Cancel attempt note (pending path, failure case) */}
       {isPending && cancelNote && (
-        <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', color: 'var(--color-danger)', lineHeight: 1.65, margin: '0 0 var(--space-4)' }}>
+        <p className="cf-dynamic-text" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', color: 'var(--color-danger)', lineHeight: 1.65, margin: '0 0 var(--space-4)' }}>
           {cancelNote}
         </p>
       )}
 
       {/* Confirm error */}
       {confirmError && (
-        <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', color: 'var(--color-danger)', lineHeight: 1.65, margin: '0 0 var(--space-4)' }}>
+        <p className="cf-dynamic-text" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', color: 'var(--color-danger)', lineHeight: 1.65, margin: '0 0 var(--space-4)' }}>
           {confirmError}
         </p>
       )}
@@ -404,15 +437,15 @@ export default function PendingConfirmationView({
               onClick={handleCancel}
               style={{ width: '100%', opacity: isCancelling ? 0.65 : 1 }}
             >
-              {isCancelling ? 'Cancelling…' : 'Cancel this reservation'}
+              {isCancelling ? '取消中…' : '取消訂位'}
             </Button>
           )}
         </div>
       )}
 
       {/* Back to home */}
-      <a href="/" style={{ display: 'block', textAlign: 'center', fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--color-text-secondary)', textDecoration: 'underline', marginTop: 'var(--space-4)' }}>
-        Back to home
+      <a href="/" className="cf-back-link" style={{ display: 'block', textAlign: 'center', fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--color-text-secondary)', textDecoration: 'underline', marginTop: 'var(--space-4)' }}>
+        返回首頁
       </a>
     </div>
   )

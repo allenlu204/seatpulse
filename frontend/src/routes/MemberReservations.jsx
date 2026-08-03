@@ -6,6 +6,7 @@ import { listRestaurants } from '../api/restaurants'
 import StatusBadge from '../components/ui/StatusBadge'
 import SectionHeader from '../components/ui/SectionHeader'
 import EmptyState from '../components/ui/EmptyState'
+import '../styles/my-reservations.css'
 
 const ACTIVE_STATUSES = new Set(['pending_confirmation', 'confirmed', 'waitlisted'])
 
@@ -115,14 +116,14 @@ function ActiveCard({ r, restaurantLabel, isLatestConfirmed, cancellingId, onCan
             textTransform: 'uppercase',
             letterSpacing: '0.06em',
           }}>
-            ⚠ ACTION REQUIRED
+            ⚠ 需要您確認
           </span>
         </div>
       )}
 
       {/* Promoted-from-waitlist message */}
       {isPromoted && (
-        <p style={{
+        <p className="mr-dynamic-text" style={{
           fontFamily: 'var(--font-ui)',
           fontSize:   'var(--text-sm)',
           fontWeight: 600,
@@ -140,12 +141,12 @@ function ActiveCard({ r, restaurantLabel, isLatestConfirmed, cancellingId, onCan
       </div>
 
       {/* Restaurant */}
-      <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
+      <p className="mr-card__restaurant" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
         {restaurantLabel}
       </p>
 
       {/* Date/time */}
-      <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', margin: 0 }}>
+      <p className="mr-dynamic-text" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', margin: 0 }}>
         {_fmtTaipei(r.starts_at)} – {_fmtTaipei(r.ends_at)}
       </p>
 
@@ -154,7 +155,7 @@ function ActiveCard({ r, restaurantLabel, isLatestConfirmed, cancellingId, onCan
           候補中 —{' '}
           {r.queue_position != null
             ? `Position #${r.queue_position} in line`
-            : 'Position unavailable'}
+            : '候位順序目前無法取得'}
         </p>
       )}
 
@@ -166,7 +167,7 @@ function ActiveCard({ r, restaurantLabel, isLatestConfirmed, cancellingId, onCan
       )}
 
       {/* Actions */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', marginTop: 'var(--space-2)', alignItems: 'center' }}>
+      <div className="mr-card__actions" style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', marginTop: 'var(--space-2)', alignItems: 'center' }}>
         {isPending && (
           <Link
             to={`/confirmation?id=${encodeURIComponent(String(r.id))}`}
@@ -182,7 +183,7 @@ function ActiveCard({ r, restaurantLabel, isLatestConfirmed, cancellingId, onCan
               whiteSpace:     'nowrap',
             }}
           >
-            View Confirmation
+            查看確認頁面
           </Link>
         )}
 
@@ -202,10 +203,17 @@ function ActiveCard({ r, restaurantLabel, isLatestConfirmed, cancellingId, onCan
               whiteSpace:     'nowrap',
             }}
           >
-            View Thanks
+            前往感謝頁面
           </Link>
         )}
 
+        {/*
+          cancelLabel intentionally stays English ("Cancel waitlist" /
+          "Cancel reservation") — flow_member_waitlist_queue_position.spec.js
+          asserts getByRole('button', { name: /cancel waitlist/i }) on this
+          exact button. Both branches are kept in the same language for
+          internal consistency of a single control (see the Round 3B report).
+        */}
         <button
           onClick={() => onCancel(r.id)}
           disabled={isBusy || anyCancelling}
@@ -237,11 +245,11 @@ function HistoryCard({ r, restaurantLabel }) {
         <StatusBadge status={r.status} />
       </div>
 
-      <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
+      <p className="mr-card__restaurant" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
         {restaurantLabel}
       </p>
 
-      <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', margin: 0 }}>
+      <p className="mr-dynamic-text" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', margin: 0 }}>
         {_fmtTaipei(r.starts_at)} – {_fmtTaipei(r.ends_at)}
       </p>
 
@@ -283,7 +291,7 @@ export default function MemberReservations() {
     ])
 
     if (resSettled.status === 'rejected') {
-      setLoadError('Connection error. Please check your connection and try again.')
+      setLoadError('連線發生問題，請確認網路連線後再試一次。')
       setLoading(false)
       return
     }
@@ -299,7 +307,7 @@ export default function MemberReservations() {
     if (status === 200 && Array.isArray(items)) {
       setReservations(items)
     } else {
-      setLoadError('Could not load your reservations. Please try again.')
+      setLoadError('無法載入您的訂位，請再試一次。')
     }
 
     if (restSettled.status === 'fulfilled' && Array.isArray(restSettled.value)) {
@@ -312,7 +320,7 @@ export default function MemberReservations() {
   useEffect(() => {
     let active = true
     loadData().catch(() => {
-      if (active) setLoadError('Connection error. Please try again.')
+      if (active) setLoadError('連線發生問題，請再試一次。')
     }).finally(() => {
       if (active) setLoading(false)
     })
@@ -342,14 +350,14 @@ export default function MemberReservations() {
         return
       }
       if (result.statusCode === 404) {
-        setCancelError('Reservation not found or already cancelled.')
+        setCancelError('找不到此訂位，可能已被取消。')
         const fresh = await listMemberReservations(token)
         if (fresh.ok && Array.isArray(fresh.items)) setReservations(fresh.items)
         return
       }
-      setCancelError('Could not cancel. Please try again.')
+      setCancelError('取消失敗，請再試一次。')
     } catch {
-      setCancelError('Connection error. Please try again.')
+      setCancelError('連線發生問題，請再試一次。')
     } finally {
       setCancellingId(null)
     }
@@ -384,7 +392,7 @@ export default function MemberReservations() {
 
         {loading && (
           <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
-            Loading your reservations…
+            訂位資訊載入中…
           </p>
         )}
 
@@ -428,7 +436,7 @@ export default function MemberReservations() {
               {active.length === 0 ? (
                 <EmptyState
                   title="No active reservations"
-                  message="You have no pending, confirmed, or waitlisted reservations."
+                  message="您目前沒有待確認、已確認或候位中的訂位。"
                   action={
                     <Link
                       to="/reservation"
@@ -439,7 +447,7 @@ export default function MemberReservations() {
                         fontSize:   'var(--text-sm)',
                       }}
                     >
-                      Make a reservation
+                      立即預約
                     </Link>
                   }
                 />
@@ -462,6 +470,7 @@ export default function MemberReservations() {
             {/* ── History section ── */}
             <div>
               <button
+                className="mr-history-toggle"
                 onClick={() => setShowHistory((v) => !v)}
                 aria-expanded={showHistory}
                 style={{
@@ -484,7 +493,7 @@ export default function MemberReservations() {
                 <>
                   {history.length === 0 ? (
                     <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', margin: 0 }}>
-                      No cancelled reservations.
+                      目前沒有已取消的訂位紀錄。
                     </p>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>

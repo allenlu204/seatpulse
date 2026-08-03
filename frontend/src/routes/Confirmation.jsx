@@ -5,7 +5,9 @@ import { useAuth } from '../context/AuthContext'
 import { mockRestaurants } from '../data/mockRestaurants'
 import { mockSlots } from '../data/mockSlots'
 import { SCENARIO_DETAIL } from '../data/mockConfirmation'
+import '../styles/confirmation.css'
 import ConfirmationHero from '../components/confirmation/ConfirmationHero'
+import ConfirmationEmptyState from '../components/confirmation/ConfirmationEmptyState'
 import ReservationSummary from '../components/confirmation/ReservationSummary'
 import CustomerInfoPanel from '../components/confirmation/CustomerInfoPanel'
 import FinalConfirmPanel from '../components/confirmation/FinalConfirmPanel'
@@ -41,26 +43,22 @@ function NoRoutingSignalEmptyState({ mode }) {
       <ConfirmationHero />
       <section style={SECTION}>
         <div className="sp-container">
-          <div style={{ padding: 'var(--space-10) 0', maxWidth: '480px' }}>
-            <p style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 var(--space-4)', lineHeight: 1.2 }}>
-              目前沒有待確認訂位
-            </p>
-            <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-base)', color: 'var(--color-text-secondary)', lineHeight: 1.65, margin: '0 0 var(--space-8)' }}>
-              {mode === 'member'
+          <ConfirmationEmptyState
+            title="目前沒有待確認訂位"
+            description={
+              mode === 'member'
                 ? '您目前沒有待確認的訂位。您可以前往「我的訂位」查看所有訂位，或重新建立一筆新訂位。'
-                : '目前沒有可確認的訂位資訊。您可以重新建立一筆新訂位。'}
-            </p>
-            <div style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
-              {mode === 'member' && (
-                <a href="/account/reservations" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--color-primary)', textDecoration: 'underline' }}>
-                  前往我的訂位
-                </a>
-              )}
-              <a href="/reservation" style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--color-primary)', textDecoration: 'underline' }}>
-                建立新訂位
-              </a>
-            </div>
-          </div>
+                : '目前沒有可確認的訂位資訊。您可以重新建立一筆新訂位。'
+            }
+            actions={
+              <>
+                {mode === 'member' && (
+                  <a href="/account/reservations">前往我的訂位</a>
+                )}
+                <a href="/reservation">建立新訂位</a>
+              </>
+            }
+          />
         </div>
       </section>
     </>
