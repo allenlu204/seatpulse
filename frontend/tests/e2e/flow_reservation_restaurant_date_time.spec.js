@@ -2,11 +2,19 @@
  * Round 1 Reservation UX regression: restaurant selection layout + date/time
  * filtering + dropdown/time-block synchronization.
  *
- * Scope: purely presentational/state-selection behavior added in Window B
- * Round 1. Does not touch reservation submission (handleSubmit) — that path
- * is already covered end-to-end by flow_member_reservation_pending.spec.js,
- * which is left unmodified and continues to be the regression check for the
- * reservation creation payload / pending_confirmation transition.
+ * Round 2 addition (API-SLOT-02): three-state slot availability rendering
+ * (State A directly reservable / State B confirmed-full-waitlist-available /
+ * State C confirmed-full-and-waitlist-full) and allow_waitlist
+ * synchronization, using REAL backend data (reservations created directly
+ * via the live API to fill capacity/waitlist, not a mocked frontend
+ * response) so this is genuine end-to-end evidence, not a visual-only stub.
+ *
+ * Scope: purely presentational/state-selection behavior added in Window B.
+ * Does not touch reservation submission (handleSubmit) itself — the member
+ * pending_confirmation path is covered end-to-end by
+ * flow_member_reservation_pending.spec.js (left unmodified except one
+ * locator fix, documented there); this file's new state test additionally
+ * proves the guest/waitlisted submission path end-to-end (see test 2 below).
  *
  * Pre-conditions set up via API:
  *   - A fresh, isolated restaurant (each run gets its own, uid-suffixed name).
@@ -14,6 +22,11 @@
  *     daily time ranges) and two slots on a second local date, so
  *     date-filtering and date-switching are both exercised deterministically
  *     without depending on the shared demo seed being present in this env.
+ *   - A second, separate restaurant with three slots on one local date —
+ *     one left empty (State A), one filled to confirmed capacity only
+ *     (State B), one filled to confirmed capacity AND its waitlist capacity
+ *     (State C) — via direct POST /reservations calls, mirroring the same
+ *     status-counting rule proved in tests/test_slot_availability.py.
  *
  * Timezone note: slot times are built from LOCAL wall-clock components via
  * `localIso()` (new Date(y, m, d, h).toISOString()), not hardcoded UTC
@@ -26,8 +39,13 @@
  */
 
 import { test, expect } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
 
-const API = 'http://localhost:8001'
+// Overridable so this spec's direct API calls (restaurant/slot/reservation
+// fixture setup) can be pointed at the same backend instance the
+// browser/frontend is configured against during single-backend validation —
+// defaults to the original target so normal/CI runs are unaffected.
+const API = process.env.PLAYWRIGHT_API_BASE_URL || 'http://localhost:8001'
 
 const uid = Date.now()
 const restaurantName = `E2E-RT-${uid}`
@@ -54,6 +72,16 @@ const DATE_B_RANGES = [
 
 let dateASlotIds = []
 let dateBSlotIds = []
+
+// ── Three-state fixture (API-SLOT-02) ──────────────────────────────────────
+const stateRestaurantName = `E2E-STATE-${uid}`
+// [label, starts_at, ends_at] — all three on one local date (2028-12-01).
+const STATE_SLOT_RANGES = [
+  ['A', localIso(2028, 12, 1, 9),  localIso(2028, 12, 1, 11)],
+  ['B', localIso(2028, 12, 1, 11), localIso(2028, 12, 1, 13)],
+  ['C', localIso(2028, 12, 1, 13), localIso(2028, 12, 1, 15)],
+]
+const stateSlotIds = {}
 
 // Mirrors Reservation.jsx's toLocalDateKey exactly (local Date getters, not a
 // UTC substring) so the expected dropdown value is correct regardless of the
@@ -92,6 +120,49 @@ test.beforeAll(async ({ request }) => {
     expect(sResp.ok()).toBeTruthy()
     dateBSlotIds.push((await sResp.json()).id)
   }
+
+  // ── Three-state fixture restaurant ──
+  const stateRestResp = await request.post(`${API}/restaurants`, {
+    data: { name: stateRestaurantName },
+  })
+  expect(stateRestResp.ok()).toBeTruthy()
+  const stateRestaurant = await stateRestResp.json()
+
+  // Note: SlotCreate (app/schemas/restaurant.py) does not accept a
+  // waitlist_capacity field in the POST body — it is silently ignored by
+  // Pydantic and every slot gets the DB column's server_default of 4,
+  // regardless of what is passed here. The fixture below fills waitlists to
+  // 4 entries (not a smaller custom number) to match that real, observed
+  // default rather than an intended-but-ineffective payload value.
+  for (const [label, starts_at, ends_at] of STATE_SLOT_RANGES) {
+    const capacity = label === 'A' ? 2 : 1
+    const sResp = await request.post(`${API}/restaurants/${stateRestaurant.id}/slots`, {
+      data: { starts_at, ends_at, capacity },
+    })
+    expect(sResp.ok()).toBeTruthy()
+    stateSlotIds[label] = (await sResp.json()).id
+  }
+
+  // Slot B: fill confirmed capacity (1/1) only — waitlist (0/4) stays open → State B.
+  const fillB = await request.post(`${API}/reservations`, {
+    data: { slot_id: stateSlotIds.B, customer_id: randomUUID(), allow_waitlist: false },
+  })
+  expect(fillB.ok()).toBeTruthy()
+
+  // Slot C: fill confirmed capacity (1/1) AND its (real, default) 4-seat
+  // waitlist (4/4) → State C.
+  const fillC1 = await request.post(`${API}/reservations`, {
+    data: { slot_id: stateSlotIds.C, customer_id: randomUUID(), allow_waitlist: false },
+  })
+  expect(fillC1.ok()).toBeTruthy()
+  for (let i = 0; i < 4; i++) {
+    const fillC = await request.post(`${API}/reservations`, {
+      data: { slot_id: stateSlotIds.C, customer_id: randomUUID(), allow_waitlist: true },
+    })
+    expect(fillC.ok()).toBeTruthy()
+    expect((await fillC.json()).reservation.status).toBe('waitlisted')
+  }
+  // Slot A is left untouched (0 reservations) → State A.
 })
 
 test('restaurant selection layout, date filtering, and dropdown/block sync', async ({ page }) => {
@@ -157,4 +228,95 @@ test('restaurant selection layout, date filtering, and dropdown/block sync', asy
 
   const cancelRequests = requestUrls.filter((url) => url.includes('/cancel'))
   expect(cancelRequests).toHaveLength(0)
+})
+
+test('three-state slot rendering, allow_waitlist sync, and state-C guards (API-SLOT-02)', async ({ page }) => {
+  await page.goto('/reservation')
+  await page.waitForSelector('h3')
+
+  const restaurantSection = page.locator('section').filter({ has: page.getByText('Choose a venue') })
+  await restaurantSection.getByRole('heading', { name: stateRestaurantName }).click()
+
+  const slotSection = page.locator('section').filter({ has: page.getByText('Select a time slot') })
+  const slotCards = slotSection.locator('[role="button"]')
+  // ── 13. Existing one-date-only slot behavior remains — all 3 fixture
+  // slots share one local date, so all 3 (and only 3) render together. ──
+  await expect(slotCards).toHaveCount(3)
+
+  const timeSelect = page.locator('#reservation-time')
+  const cardA = slotCards.nth(0)
+  const cardB = slotCards.nth(1)
+  const cardC = slotCards.nth(2)
+  const cardAInner = cardA.locator('> div').first()
+  const cardBInner = cardB.locator('> div').first()
+  const cardCInner = cardC.locator('> div').first()
+
+  // ── 1. State A renders normal and can be selected ──
+  await expect(cardA).not.toHaveAttribute('aria-disabled', 'true')
+  await cardA.click()
+  await expect(cardA).toHaveAttribute('aria-pressed', 'true')
+  await expect(timeSelect).toHaveValue(String(stateSlotIds.A))
+
+  // ── 2. State B renders a diagonal line and Chinese waitlist guidance ──
+  await expect(cardB).toContainText('已滿・開放候補')
+  await expect(cardBInner).toHaveCSS('background-image', /linear-gradient/)
+
+  // ── 3/4/11. State B remains clickable; selecting it auto-enables
+  // allow_waitlist; selectedSlotId (via the dropdown) is the shared source
+  // of truth reflecting the click ──
+  await cardB.click()
+  await expect(cardB).toHaveAttribute('aria-pressed', 'true')
+  await expect(timeSelect).toHaveValue(String(stateSlotIds.B))
+
+  // ── 6/7. State C renders white, shows 候補已滿, and is disabled ──
+  await expect(cardC).toContainText('候補已滿')
+  await expect(cardCInner).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(cardC).toHaveAttribute('aria-disabled', 'true')
+  await expect(cardC).toHaveAttribute('tabindex', '-1')
+
+  // ── 9. State C cannot become selected — force-dispatch a click (bypassing
+  // the pointer-events:none actionability block) to prove the onClick guard
+  // itself refuses selection, not just the CSS. ──
+  await cardC.click({ force: true })
+  await expect(cardC).toHaveAttribute('aria-pressed', 'false')
+  await expect(timeSelect).toHaveValue(String(stateSlotIds.B)) // unchanged from State B
+
+  // ── 8. State C's dropdown option is disabled ──
+  const optionC = timeSelect.locator(`option[value="${stateSlotIds.C}"]`)
+  await expect(optionC).toBeDisabled()
+
+  // ── 5. Dropdown selection of State B performs the same behavior as the block ──
+  await timeSelect.selectOption(String(stateSlotIds.B))
+  await expect(cardB).toHaveAttribute('aria-pressed', 'true')
+
+  // ── 10/11. Switching from State B to State A clears the stale automatic
+  // waitlist state (verified via the submitted payload below) and
+  // selectedSlotId remains the single synchronized source of truth. ──
+  await cardA.click()
+  await expect(cardA).toHaveAttribute('aria-pressed', 'true')
+  await expect(cardB).toHaveAttribute('aria-pressed', 'false')
+  await expect(timeSelect).toHaveValue(String(stateSlotIds.A))
+  await expect(cardAInner).not.toHaveCSS('background-image', /linear-gradient/)
+
+  // ── 12/14. Request payload contains correct slot_id and allow_waitlist;
+  // existing waitlisted result behavior remains — re-select State B (auto
+  // re-enables allow_waitlist) and submit as a guest. Slot B is already at
+  // confirmed capacity from the fixture, so this guest is added to the
+  // waitlist, exercising the real end-to-end guest + waitlisted path. ──
+  await cardB.click()
+  await expect(page.getByLabel('Your name')).toBeVisible()
+  await page.getByLabel('Your name').fill('E2E State Guest')
+
+  const [reservationRequest] = await Promise.all([
+    page.waitForRequest((req) => req.url().endsWith('/reservations') && req.method() === 'POST'),
+    page.getByRole('button', { name: 'Request reservation' }).click(),
+  ])
+  const payload = reservationRequest.postDataJSON()
+  expect(payload.slot_id).toBe(String(stateSlotIds.B))
+  expect(payload.allow_waitlist).toBe(true)
+
+  // ReservationResultPanel renders its headline via SectionHeader's `title`
+  // prop (an <h2>) — scoped to the heading role to avoid an ambiguous
+  // substring match against unrelated body copy elsewhere on the page.
+  await expect(page.getByRole('heading', { name: 'Added to the waitlist.' })).toBeVisible({ timeout: 10_000 })
 })

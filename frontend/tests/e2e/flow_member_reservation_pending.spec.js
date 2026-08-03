@@ -19,7 +19,11 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { mkdirSync } from 'node:fs'
 
-const API = 'http://localhost:8001'
+// Overridable so this spec's direct API calls (restaurant/slot fixture setup)
+// can be pointed at the same backend instance the browser/frontend is
+// configured against during single-backend validation — defaults to the
+// original target so normal/CI runs are unaffected.
+const API = process.env.PLAYWRIGHT_API_BASE_URL || 'http://localhost:8001'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const SS_DIR = path.resolve(__dirname, '../../e2e/screenshots')
 
@@ -79,12 +83,16 @@ test('shows pending confirmation page with expires_at deadline', async ({ page, 
   // Select the test restaurant by heading text
   await page.getByRole('heading', { name: restaurantName }).click()
 
-  // Wait for slot selector and select the slot
+  // Wait for slot selector and select the slot.
+  // API-SLOT-02: live slots now render a real three-state availability UI
+  // instead of the generic "Availability checked at booking" placeholder, so
+  // the fixture's single fresh slot (capacity=4, zero reservations) is
+  // located structurally (first slot card in the time-slot section) rather
+  // than by that now-removed placeholder text. The slot is State A (directly
+  // reservable), so it is the only card in the section regardless.
   await expect(page.getByText('Select a time slot')).toBeVisible()
-  // All live-mode slots have "Availability checked at booking" label
-  const slotCard = page.locator('[role="button"]')
-    .filter({ hasText: 'Availability checked at booking' })
-    .first()
+  const slotSection = page.locator('section').filter({ has: page.getByText('Select a time slot') })
+  const slotCard = slotSection.locator('[role="button"]').first()
   await expect(slotCard).toBeVisible()
   await slotCard.click()
 

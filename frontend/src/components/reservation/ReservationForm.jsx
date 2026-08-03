@@ -6,6 +6,18 @@ const PARTY_SIZE_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
   label: `${n} ${n === 1 ? 'guest' : 'guests'}`,
 }))
 
+// Status text is Chinese per the project's language rule. Previously this
+// row only ever rendered in mock mode (live slots were always
+// displayState='live_unknown', which suppresses the row) — API-SLOT-02 gives
+// live mode a real displayState, so the row now renders live too and needs
+// a translated label instead of the raw English state name.
+const AVAILABILITY_LABEL = {
+  available: '可預約',
+  full_waitlist_available: '已滿・可候補',
+  full_no_waitlist: '候補已滿',
+  waitlist_full: '候補已滿',
+}
+
 export default function ReservationForm({ slot, formData, onChange, onSubmit, isSubmitting = false, isLive = false }) {
   const [errors, setErrors] = useState({})
 
@@ -59,7 +71,7 @@ export default function ReservationForm({ slot, formData, onChange, onSubmit, is
             ? { label: 'Confirmed', value: `${slot.confirmedCount} / ${slot.capacity}` }
             : { label: 'Capacity', value: `${slot.capacity} seats` },
           slot.displayState !== 'live_unknown'
-            ? { label: 'Availability', value: slot.displayState.replace(/_/g, ' ') }
+            ? { label: 'Availability', value: AVAILABILITY_LABEL[slot.displayState] ?? slot.displayState.replace(/_/g, ' ') }
             : null,
         ].filter(Boolean).map(({ label, value }) => (
           <div key={label}>

@@ -55,8 +55,8 @@ export default function Select({
               {placeholder}
             </option>
           )}
-          {options.map(({ value: v, label: l }) => (
-            <option key={v} value={v}>
+          {options.map(({ value: v, label: l, disabled: optionDisabled }) => (
+            <option key={v} value={v} disabled={optionDisabled}>
               {l}
             </option>
           ))}

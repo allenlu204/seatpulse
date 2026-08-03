@@ -166,11 +166,41 @@ export default function Reservation() {
     }
   }
 
+  // Single handler shared by the time-block grid and the time dropdown —
+  // this is what keeps selectedSlotId synchronized between the two (API-SLOT-02).
   function handleSelectSlot(id) {
+    const target = slots.find((s) => s.id === id)
+
+    // State C (isWaitlistFull) can never be selected — via block click,
+    // keyboard, or a disabled dropdown option. This is defense in depth:
+    // SlotSelector already blocks the click/keyboard path and the dropdown
+    // option is rendered disabled, so this only matters if either is
+    // bypassed by stale state or a future caller.
+    if (target?.isWaitlistFull) return
+
     setSelectedSlotId(id)
     setResult(null)
     setLiveData(null)
+
+    // allow_waitlist synchronization: selecting a State B (canJoinWaitlist)
+    // slot auto-enables the existing allowWaitlist field; selecting any
+    // other selectable slot (State A) resets it, so a directly reservable
+    // slot never silently inherits a stale allowWaitlist=true left over from
+    // a previous State-B selection. No second request field is introduced —
+    // this only ever writes the pre-existing formData.allowWaitlist value
+    // that already flows into the POST payload unchanged.
+    setFormData((prev) => ({ ...prev, allowWaitlist: Boolean(target?.canJoinWaitlist) }))
   }
+
+  // Safety net: if the slot list is refetched and the currently selected
+  // slot has since become State C (isWaitlistFull), clear the now-invalid
+  // selection rather than leaving an unsubmittable slot selected.
+  useEffect(() => {
+    if (selectedSlotId && selectedSlot?.isWaitlistFull) {
+      setSelectedSlotId(null)
+      setFormData((prev) => ({ ...prev, allowWaitlist: false }))
+    }
+  }, [slots, selectedSlotId, selectedSlot])
 
   function handleFormChange(field, value) {
     setFormData((prev) => ({ ...prev, [field]: value }))
@@ -284,11 +314,9 @@ export default function Reservation() {
   const sectionLight = { background: 'var(--color-bg)',       paddingTop: 'var(--space-16)', paddingBottom: 'var(--space-16)' }
   const sectionMuted = { background: 'var(--color-bg-muted)', paddingTop: 'var(--space-16)', paddingBottom: 'var(--space-16)' }
 
-  // Waitlist disabled when slot state is already known to disallow it.
-  // Live slots carry displayState='live_unknown' so this is false in practice.
-  const waitlistDisabled = selectedSlot
-    ? selectedSlot.displayState === 'full_no_waitlist' || selectedSlot.displayState === 'waitlist_full'
-    : false
+  // Waitlist disabled exactly when the selected slot is State C (isWaitlistFull) —
+  // read directly from the backend/mock-fixture field, not re-derived from counts.
+  const waitlistDisabled = Boolean(selectedSlot?.isWaitlistFull)
 
   return (
     <>
@@ -350,7 +378,10 @@ export default function Reservation() {
                       disabled={slotsForDate.length === 0}
                       options={slotsForDate.map((s) => ({
                         value: s.id,
-                        label: `${s.timeLabel} · ${s.serviceLabel}`,
+                        label: s.isWaitlistFull
+                          ? `${s.timeLabel} · ${s.serviceLabel}（候補已滿）`
+                          : `${s.timeLabel} · ${s.serviceLabel}`,
+                        disabled: Boolean(s.isWaitlistFull),
                       }))}
                       style={{ flex: '1 1 200px' }}
                     />
