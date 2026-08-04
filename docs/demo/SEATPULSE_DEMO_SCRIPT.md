@@ -43,9 +43,11 @@ docker compose exec db psql -U seatpulse -d seatpulse \
 # Expected: 6
 
 docker compose exec db psql -U seatpulse -d seatpulse \
-  -c "SELECT COUNT(*) FROM restaurant_slots;"
-# Expected: 252
+  -c "SELECT COUNT(*) FROM restaurant_slots rs JOIN restaurants r ON r.id = rs.restaurant_id WHERE r.is_active = TRUE;"
+# Expected: 252 on a fresh seed (rolling Day 0–6 window; snapshot may differ if time has elapsed since seed)
 ```
+
+Note: `seed_demo.py` creates a rolling 7-day window from the run date. The slot count is 252 on first run (6 restaurants × 7 days × 6 ranges). Re-running seed after the window has partially elapsed may produce additional future slots — the snapshot is time-relative, not a permanent fixed value.
 
 ### 1.3 Cron active
 
@@ -236,7 +238,78 @@ The response returns `status = 'cancelled'`, `cancellation_reason = 'confirmatio
 
 ---
 
-## Section 7: Six-Restaurant Data Profile
+## Section 7: Frontend Browser Demo
+
+**Estimated time: 3–4 minutes**
+
+Open the frontend: `http://localhost:5173`
+
+Ensure `frontend/.env.local` contains:
+```
+VITE_API_MODE=live
+VITE_API_BASE_URL=http://localhost:8001
+```
+
+### 7.1 Register and login
+
+Navigate to `/register` → create a member account → redirects to `/login` → sign in.
+
+**Talking point:** JWT stored in `sessionStorage` (not localStorage), never sent in URL params. Auth is HS256.
+
+### 7.2 Reservation flow — three slot states
+
+Navigate to `/reservation`.
+
+1. Select a restaurant (e.g. 梅 — plum, `confirmed/slot = 0`, always has capacity).
+2. Select a date — observe date tabs; only future dates with slots appear.
+3. Select a time slot — observe the three-state UI:
+
+   - **State A** (slot has confirmed capacity): "Reserve my spot" button enabled → click → `POST /me/reservations` → `pending_confirmation`.
+   - **State B** (slot full, waitlist available): "Join waitlist" checkbox + Allow Waitlist toggle → click → `waitlisted` + `queue_position: N`.
+   - **State C** (waitlist also full): Reserve button disabled — no action possible.
+
+**Talking point:** the availability read model (`confirmed_remaining`, `waitlist_remaining`, `can_reserve`, `can_join_waitlist`, `is_waitlist_full`) is advisory only. The POST transaction is the authoritative gate — a concurrent booking between the UI read and POST is correctly rejected by the row lock.
+
+### 7.3 Confirmation page
+
+After State A reservation, browser redirects to `/confirmation`.
+
+- Shows restaurant name, slot time, "Confirm before:" countdown (30-minute deadline).
+- **Confirm reservation** button — click to confirm → `status = 'confirmed'` → Thanks page.
+- **Cancel** button — click to cancel → `status = 'cancelled'` → FIFO promotion if waitlist exists.
+
+**Talking point:** countdown uses `expires_at` from the API response. When `Date.now() > expires_at`, the UI disables the Confirm button and shows `等候逾時，請再次建立訂單`. This is verified by the Playwright clock-mock tests.
+
+### 7.4 My Reservations
+
+Navigate to `/account/reservations`.
+
+- Active cards show status badge, restaurant name, date/time, queue position (if waitlisted).
+- Promoted card shows `⚠ 需要您確認` banner with link to `/confirmation`.
+- History toggle shows cancelled/confirmed history.
+
+### 7.5 Waitlist queue
+
+Navigate to `/waitlist`.
+
+- Shows own waitlisted position among all waitlisted rows for a slot.
+- Queue position is computed at query time (not stored); refresh updates the position.
+
+### 7.6 Thanks page
+
+Navigate to `/thanks` (via My Reservations link after confirming).
+
+Shows restaurant name and confirmation message.
+
+### 7.7 About and Future
+
+Navigate to `/about` and `/future`.
+
+Portfolio context: project scope, tech decisions, and planned extensions.
+
+---
+
+## Section 8: Six-Restaurant Data Profile
 
 **Estimated time: 60 seconds**
 

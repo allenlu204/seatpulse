@@ -228,7 +228,11 @@ Tested by: `tests/test_demo_spec.py` (12 pure unit tests), `tests/test_demo_data
 | Integration (single-session) | `test_auth.py`, `test_me_reservations.py`, `test_reservation_cancellation.py`, `test_reservation_idempotency.py`, `test_reservation_lookup_token.py`, `test_reservation_waitlist.py`, `test_restaurant_cache.py`, `test_rate_limit.py`, `test_public_demo_guards.py`, `test_deployment_settings.py`, `test_demo_seed.py`, `test_be_exp_01.py`, `test_be_state_01b_envelopes.py`, `test_be_state_01c_pending_creation.py`, `test_be_state_01d_confirm.py`, `test_be_wait_02.py`, `test_be_wait_03.py`, `test_pending_confirmation_schema.py`, `test_demo_data_01.py` | State machine correctness, API contract, idempotency replay, cache behaviour |
 | Concurrency | `test_reservation_concurrency.py`, `test_reservation_waitlist_concurrency.py` | No oversell under `ThreadPoolExecutor` parallel load against real PostgreSQL |
 
-**Full suite result (FINAL-BE-DEMO-02, integration branch `ae50e84`):** `386 passed, 0 failed`
+**FINAL-BE-DEMO-02 (integration branch `ae50e84`):** `386 passed, 0 failed`
+
+**Integrated release verification (Gate 2A, isolated DB `seatpulse_test_release_gate2b`, Redis DB 2, branch `release/seatpulse-demo-v1`):** `397 passed, 0 failed, 2 warnings`
+
+**Playwright integrated run (Gate 2B closure, 7 specs, desktop + mobile, branch `release/seatpulse-demo-v1`):** `67 passed, 0 failed, 3 expected skips`
 
 Tests run inside Docker Compose against a real PostgreSQL 16 instance — no mocked DB.
 
@@ -307,7 +311,7 @@ docker compose exec api python scripts/seed_demo.py
 
 ```bash
 docker compose exec api pytest tests/ -q
-# Expected: 386 passed, 0 failed
+# Expected: 397 passed, 0 failed
 ```
 
 **Frontend (separate terminal):**
@@ -333,12 +337,20 @@ docker compose down -v       # drop volumes (fresh DB on next up)
 A live demo runs in approximately 5–8 minutes. Full step-by-step instructions with URLs, expected DB states, and observation notes are in [`docs/demo/SEATPULSE_DEMO_SCRIPT.md`](docs/demo/SEATPULSE_DEMO_SCRIPT.md).
 
 **Summary path:**
-1. Confirm seed data is present and backend is healthy (`/health`).
-2. Browse six active restaurants — inactive legacy restaurants are hidden (`is_active` filter).
-3. Guest flow: pick a slot → POST reservation → receive `public_lookup_token` → confirm → see Thanks page.
-4. Register + login as member → view reservation list with `queue_position` for waitlisted rows.
-5. Cancel an occupying reservation → observe waitlisted row promoted to `pending_confirmation`.
-6. Show `expire_pending.py` output — failures: 0.
+1. Backend health check: `GET /health` → `{"status":"ok"}`.
+2. Home page (`/`) — six-restaurant hero, navigation.
+3. Register / Login (`/register`, `/login`) — JWT-based member auth.
+4. Reservation flow (`/reservation`) — restaurant → date → time slot.
+   - State A: slot has confirmed capacity → direct reservation → `pending_confirmation`.
+   - State B: slot full, waitlist available → join Waitlist → `waitlisted` + `queue_position`.
+   - State C: waitlist also full → Reserve button disabled.
+5. Confirmation page (`/confirmation`) — countdown to deadline, Confirm / Cancel.
+6. My Reservations (`/account/reservations`) — active + waitlisted cards with `queue_position`.
+7. Waitlist page (`/waitlist`) — own position in live FIFO queue.
+8. Cancel an occupying reservation → waitlisted row promoted to `pending_confirmation` (FIFO).
+9. Thanks page (`/thanks`) — post-confirm success with restaurant name.
+10. About / Future (`/about`, `/future`) — portfolio context.
+11. DB invariant queries + `expire_pending.py` output (failures: 0) — correctness evidence.
 
 ---
 
@@ -362,8 +374,17 @@ A live demo runs in approximately 5–8 minutes. Full step-by-step instructions 
 | BE-WAIT-02 | `105f728` | Waitlist capacity enforcement + FIFO promotion |
 | BE-WAIT-03 | `b95d21a` | Trusted `queue_position` (computed, not stored) |
 | FE-MEMBER-01B | `b289e38` | Waitlist page + Ready-to-Confirm UI |
-| FE-UI-02 | `ea90daa` | Visual polish, responsive fixes, Playwright evidence (4 passed) |
 | INT-BE-DEMO-01 | `77de276` | Backend + Demo integration (373 passed) |
 | FINAL-BE-DEMO-02 | `ae50e84` | Release integration: BE-WAIT-03 + final specs (386 passed) |
+| Release assembly | `1ddc439` | Assemble SeatPulse demo candidate |
+| Date/time selection | `0c32afd` | Refine reservation date and time selection |
+| Slot availability (State A/B/C) | `79d4766` | Expose and render slot availability read model |
+| Home + reservation layout | `7d39dc6` | Polish home image and reservation layout |
+| About + Future pages | `62e4e75` | Complete About and Future portfolio pages |
+| Navigation + confirmation | `f98e071` | Align navigation and confirmation states |
+| Live member Waitlist | `1d3c68c` | Connect live member Waitlist (BE-WAIT-03) |
+| Waitlist visual layout | `834619a` | Integrate waitlist visual layout |
+| Confirmation + account pages | `55bfa6a` | Polish confirmation and account pages |
+| Gate 2B E2E closure | `d5f10dc` | Align integrated selectors and API isolation |
 
 Alembic migration head: `f8a3b1c2d4e5` (`add_is_active_to_restaurants_and_slot_uniqueness`)

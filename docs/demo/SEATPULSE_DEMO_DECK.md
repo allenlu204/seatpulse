@@ -119,18 +119,24 @@ Invariant: occupied_count <= slot.capacity   (at every commit boundary)
 | BE-WAIT-03 baseline | 357 passed | Docker Compose + PostgreSQL 16 |
 | INT-BE-DEMO-01 (with Demo tests) | 373 passed | Docker Compose + PostgreSQL 16 |
 | FINAL-BE-DEMO-02 (release candidate) | **386 passed** | Docker Compose + PostgreSQL 16 |
+| Gate 2A — integrated release (authoritative) | **397 passed, 0 failed** | Isolated DB, release image |
 
-**Key test files:**
+**Key backend test files:**
 - `test_reservation_concurrency.py` — oversell prevention under parallel load
 - `test_reservation_waitlist_concurrency.py` — concurrent cancel + promotion
 - `test_demo_data_01.py` — 18 runtime tests covering all Demo invariants
 - `test_demo_spec.py` — 12 pure unit tests; no DB required
 
-**DB invariants after suite (FINAL-BE-DEMO-02):**
+**DB invariants after integrated release suite:**
 - Oversold slots: 0 rows
 - Waitlist overflow slots: 0 rows
 - `pending_confirmation` without `expires_at`: 0 rows
 - Alembic: exactly 1 head (`f8a3b1c2d4e5`)
+
+**Playwright browser automation (Gate 2B, 7 specs, desktop + mobile):**
+- Total: 70 | **Passed: 67** | Failed: **0** | Skipped: 3 (intentional — no safe guest token × 2, desktop skip of mobile toggle test × 1)
+- API isolation: `E2E_API_BASE_URL` targets isolated DB; release DB confirmed unpolluted after run
+- Coverage: all frontend routes including State A/B/C reservation, Waitlist, Confirmation, My Reservations, Thanks, About, Future
 
 ---
 
@@ -157,17 +163,25 @@ Invariant: occupied_count <= slot.capacity   (at every commit boundary)
 ## Slide 10: Live Demo Flow + Known Limitations
 
 **Live demo path** (see `docs/demo/SEATPULSE_DEMO_SCRIPT.md` for full steps):
-1. `/health` → `{"status": "ok"}`
-2. `GET /restaurants` → 6 active restaurants (is_active filter visible)
-3. Guest reservation → `pending_confirmation` → confirm → `confirmed`
-4. Member login → waitlisted reservation → `queue_position: 1`
-5. Cancel a confirmed seat → observe FIFO promotion to `pending_confirmation`
-6. `expire_pending.py` → `failures: 0`
+1. `/health` → `{"status": "ok"}` — backend alive
+2. Home (`/`) → hero section, navigation
+3. Register / Login (`/register`, `/login`) → JWT-based member auth
+4. Reservation (`/reservation`) → restaurant → date → time slot
+   - State A: direct reservation → `pending_confirmation`
+   - State B: waitlist → `waitlisted` + `queue_position`
+   - State C: waitlist full → button disabled
+5. Confirmation (`/confirmation`) → countdown, Confirm / Cancel
+6. My Reservations (`/account/reservations`) → live status cards
+7. Waitlist (`/waitlist`) → FIFO queue position
+8. Cancel seat → FIFO promotion → `pending_confirmation` (180-min window)
+9. `expire_pending.py` → `failures: 0`
+10. About / Future (`/about`, `/future`) — portfolio context
 
 **Known limitations:**
 - No real-time push: `queue_position` requires manual refresh (no WebSocket/SSE)
 - No email/SMS notifications on promotion
 - No OAuth2 social login
 - No admin mutation endpoints in demo mode (`PUBLIC_DEMO_MODE=true`)
+- Availability display (State A/B/C) is advisory — POST transaction is authoritative
 - Production deployment pending (`FINAL-RELEASE-01` not yet accepted) — [PENDING]
-- FE-UI-02 visual/Playwright evidence: 4 passed, 2 skipped (no safe guest fixture token), 10 screenshots captured
+- Playwright: 67 passed, 0 failed, 3 expected skips (Gate 2B integrated run, 7 specs)
