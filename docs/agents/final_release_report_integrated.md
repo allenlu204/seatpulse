@@ -48,7 +48,7 @@ M  frontend/tests/e2e/flow_reservation_restaurant_date_time.spec.js
 ```
 Branch:        release/seatpulse-demo-v1
 HEAD at run:   1ddc4392796e38ded7148952dba878282606de73 (release assembly)
-Isolated DB:   seatpulse_test_release_gate2b
+Isolated DB:   seatpulse_test_release_gate2
 Isolated Redis: DB 2
 API image:     project_seatpause_release-api (built from release branch)
 
@@ -65,16 +65,16 @@ Result:
 # 1. Create isolated DB
 docker exec project_seatpause_release-db-1 \
   psql -U seatpulse -d postgres \
-  -c "CREATE DATABASE seatpulse_test_release_gate2b;"
+  -c "CREATE DATABASE seatpulse_test_release_gate2;"
 
 # 2. Apply migrations to isolated DB
 docker compose exec \
-  -e DATABASE_URL="postgresql+psycopg2://seatpulse:seatpulse@db:5432/seatpulse_test_release_gate2b" \
+  -e DATABASE_URL="postgresql+psycopg2://seatpulse:seatpulse@db:5432/seatpulse_test_release_gate2" \
   api alembic upgrade head
 
 # 3. Run tests against isolated DB (set Redis DB 2 for isolation)
 docker compose exec \
-  -e DATABASE_URL="postgresql+psycopg2://seatpulse:seatpulse@db:5432/seatpulse_test_release_gate2b" \
+  -e DATABASE_URL="postgresql+psycopg2://seatpulse:seatpulse@db:5432/seatpulse_test_release_gate2" \
   -e REDIS_URL="redis://redis:6379/2" \
   api pytest tests/ -q
 
@@ -103,27 +103,28 @@ Confirmed present in `GET /restaurants/{id}/slots` response per slot:
 ## 3. Migration Evidence
 
 ```
-Alembic migration head: f8a3b1c2d4e5 (add_is_active_to_restaurants_and_slot_uniqueness)
+Gate 2A verified:
+  Single-head linear migration chain verified to f8a3b1c2d4e5.
+  alembic current → f8a3b1c2d4e5 (head)
+  Isolated databases (seatpulse_test_release_gate2) migrated to head successfully.
 
-Linear chain (7 migrations, single head):
+Full chain (7 migrations):
   0001 → 5c02afb5bf38 → a3f1e9d2c7b5 → c7d3e1f4a2b9
        → d5f2a3e1c4b8 → e6f2a3b1d9c4 → f8a3b1c2d4e5
 
-Verified cycle (int/final-backend-demo):
+Historical migration reversibility evidence (int/final-backend-demo, commit ae50e84):
   alembic upgrade head   → OK
   alembic downgrade -1   → OK (f8a3b1c2d4e5 → e6f2a3b1d9c4)
   alembic upgrade head   → OK
+  Source: docs/evidence/FINAL_EVIDENCE_INDEX.md §Migration Cycle
+  Gate 2A did not run downgrade/re-upgrade.
 ```
 
-#### How to reproduce migration check
+#### How to reproduce migration head check (Gate 2A pattern)
 
 ```bash
 docker compose exec api alembic current
 # Expected: f8a3b1c2d4e5 (head)
-
-docker compose exec api alembic downgrade -1
-docker compose exec api alembic upgrade head
-# Both must exit 0
 ```
 
 ---

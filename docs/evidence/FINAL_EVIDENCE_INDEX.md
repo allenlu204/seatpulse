@@ -77,7 +77,7 @@ Environment: Docker Compose, PostgreSQL 16-alpine, Python 3.12.13
 Gate 2A — Integrated release verification (authoritative):
 Branch: release/seatpulse-demo-v1
 Commit: 1ddc4392796e38ded7148952dba878282606de73 (release assembly HEAD)
-Isolated DB: seatpulse_test_release_gate2b
+Isolated DB: seatpulse_test_release_gate2
 Isolated Redis: DB 2
 pytest tests/ -q
 Result: 397 passed, 0 failed, 2 warnings

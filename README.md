@@ -230,7 +230,7 @@ Tested by: `tests/test_demo_spec.py` (12 pure unit tests), `tests/test_demo_data
 
 **FINAL-BE-DEMO-02 (integration branch `ae50e84`):** `386 passed, 0 failed`
 
-**Integrated release verification (Gate 2A, isolated DB `seatpulse_test_release_gate2b`, Redis DB 2, branch `release/seatpulse-demo-v1`):** `397 passed, 0 failed, 2 warnings`
+**Integrated release verification (Gate 2A, isolated DB `seatpulse_test_release_gate2`, Redis DB 2, branch `release/seatpulse-demo-v1`):** `397 passed, 0 failed, 2 warnings`
 
 **Playwright integrated run (Gate 2B closure, 7 specs, desktop + mobile, branch `release/seatpulse-demo-v1`):** `67 passed, 0 failed, 3 expected skips`
 
