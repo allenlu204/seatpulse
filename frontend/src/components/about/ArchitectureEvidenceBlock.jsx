@@ -105,7 +105,7 @@ export default function ArchitectureEvidenceBlock() {
             <div style={{ flex: '1 1 180px', minWidth: 0 }}>
               <PipelineBox
                 label="React demo console"
-                sublabel="SeatPulse frontend · mock data only"
+                sublabel="SeatPulse frontend · live reservation, waitlist, and confirmation flows"
                 bg="var(--color-bg)"
               />
             </div>
@@ -154,7 +154,7 @@ export default function ArchitectureEvidenceBlock() {
             <div style={{ flex: '1 1 220px', minWidth: 0 }}>
               <PipelineBox
                 label="pytest integration suite"
-                sublabel="19 passed, 1 warning · real PostgreSQL in Docker"
+                sublabel="Automated regression suite · real PostgreSQL in Docker"
                 bg="var(--color-success-bg)"
                 accent="var(--badge-confirmed-border)"
               />

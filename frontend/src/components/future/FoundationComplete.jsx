@@ -15,7 +15,7 @@ export default function FoundationComplete() {
         <SectionHeader
           eyebrow="Current milestone · Completed"
           title="What is already built."
-          description="These items are part of the current portfolio milestone. They represent the backend correctness foundation and the mock frontend demo console — not proposed or planned."
+          description="These items are part of the current portfolio milestone. They represent the backend correctness foundation and the live product flows built on top of it — not proposed or planned."
           style={{ marginBottom: 'var(--space-10)' }}
         />
 

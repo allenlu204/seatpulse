@@ -71,7 +71,7 @@ function EvidenceCard({ card }) {
         >
           {card.number}
         </span>
-        {card.passed !== null ? (
+        {card.status === 'verified' ? (
           <span
             style={{
               fontFamily: 'var(--font-mono)',
@@ -85,7 +85,7 @@ function EvidenceCard({ card }) {
               whiteSpace: 'nowrap',
             }}
           >
-            {card.passed} passed
+            verified
           </span>
         ) : (
           <span
@@ -207,7 +207,8 @@ export default function EvidenceOverview() {
           style={{ marginBottom: 'var(--space-10)' }}
         />
 
-        {/* Stats strip — numbers from README only */}
+        {/* Stats strip — qualitative status, not a hardcoded pass count that
+            would go stale as coverage grows across branches/integration */}
         <div
           style={{
             display: 'grid',
@@ -217,14 +218,9 @@ export default function EvidenceOverview() {
           }}
         >
           <StatBlock
-            value={String(PYTEST_SUMMARY.passed)}
-            label="pytest passed"
+            value="✓"
+            label={PYTEST_SUMMARY.status}
             color="var(--color-success)"
-          />
-          <StatBlock
-            value={String(PYTEST_SUMMARY.warnings)}
-            label="warning"
-            color="var(--color-warning)"
           />
           <StatBlock
             value={DB_INVARIANT.result}
@@ -293,7 +289,7 @@ export default function EvidenceOverview() {
                   flexShrink: 0,
                 }}
               >
-                {f.passed} passed
+                ✓ passing
               </span>
             </div>
           ))}
@@ -306,7 +302,7 @@ export default function EvidenceOverview() {
               margin: 'var(--space-3) 0 0',
             }}
           >
-            {PYTEST_SUMMARY.passed} passed, {PYTEST_SUMMARY.warnings} warning
+            {PYTEST_SUMMARY.status}
           </p>
         </div>
 

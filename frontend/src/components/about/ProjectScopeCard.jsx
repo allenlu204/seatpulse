@@ -6,7 +6,7 @@ const IS = [
   'A polished demo console for explaining reservation correctness',
   'Evidence layer: pytest integration suite + DB invariant query',
   'A reference implementation for anti-oversell, idempotency, and FIFO waitlist',
-  'Frontend uses mock data to visualize backend state transitions',
+  'Live backend integration for reservations, waitlist, and confirmation, with sample data illustrating additional demo scenarios',
 ]
 
 const IS_NOT = [
