@@ -23,7 +23,7 @@ import { mkdirSync } from 'node:fs'
 // can be pointed at the same backend instance the browser/frontend is
 // configured against during single-backend validation — defaults to the
 // original target so normal/CI runs are unaffected.
-const API = process.env.PLAYWRIGHT_API_BASE_URL || 'http://localhost:8001'
+import { API } from './support/apiTarget.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const SS_DIR = path.resolve(__dirname, '../../e2e/screenshots')
 

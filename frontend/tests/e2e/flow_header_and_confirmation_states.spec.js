@@ -30,7 +30,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { mkdirSync } from 'node:fs'
 
-const API = 'http://localhost:8001'
+import { API } from './support/apiTarget.js'
 const TOKEN_KEY = 'seatpulse_access_token_v1'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const SS_DIR = path.resolve(__dirname, '../../e2e/screenshots')
@@ -320,9 +320,8 @@ test('expired Confirmation shows the timeout message and a disabled Confirm butt
   await page.getByRole('heading', { name: restaurant.name }).click()
 
   await expect(page.getByText('Select a time slot')).toBeVisible()
-  const slotCard = page.locator('[role="button"]')
-    .filter({ hasText: 'Availability checked at booking' })
-    .first()
+  const slotSection = page.locator('section').filter({ has: page.getByText('Select a time slot') })
+  const slotCard = slotSection.locator('[role="button"]').first()
   await expect(slotCard).toBeVisible()
   await slotCard.click()
 

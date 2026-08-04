@@ -51,7 +51,7 @@ const SS_DIR = path.resolve(__dirname, '../../e2e/screenshots')
 // fixture setup) can be pointed at the same backend instance the
 // browser/frontend is configured against during single-backend validation —
 // defaults to the original target so normal/CI runs are unaffected.
-const API = process.env.PLAYWRIGHT_API_BASE_URL || 'http://localhost:8001'
+import { API } from './support/apiTarget.js'
 
 const uid = Date.now()
 const restaurantName = `E2E-RT-${uid}`

@@ -14,7 +14,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { mkdirSync } from 'node:fs'
 
-const API = 'http://localhost:8001'
+import { API } from './support/apiTarget.js'
 const TOKEN_KEY = 'seatpulse_access_token_v1'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const SS_DIR = path.resolve(__dirname, '../../e2e/screenshots')
@@ -83,7 +83,8 @@ test.describe('Confirmation (Round 3B)', () => {
     await page.waitForSelector('h3')
     await page.getByRole('heading', { name: restaurantName }).click()
     await expect(page.getByText('Select a time slot')).toBeVisible()
-    const slotCard = page.locator('[role="button"]').filter({ hasText: 'Availability checked at booking' }).first()
+    const slotSection = page.locator('section').filter({ has: page.getByText('Select a time slot') })
+    const slotCard = slotSection.locator('[role="button"]').first()
     await slotCard.click()
     await page.getByRole('button', { name: 'Reserve my spot' }).click()
     await page.waitForURL(/\/confirmation/, { timeout: 10_000 })
