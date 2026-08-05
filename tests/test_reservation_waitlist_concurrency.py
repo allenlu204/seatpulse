@@ -61,18 +61,18 @@ def _post_cancel(client: TestClient, reservation_id: str) -> tuple[int, dict]:
 
 
 def _check_oversold(slot_id) -> list:
-    """Return rows where confirmed_count > capacity — must always be empty."""
+    """Return rows where occupied_count (pending_confirmation + confirmed) > capacity."""
     with Session(engine) as check_db:
         return check_db.execute(
             text("""
                 SELECT
                     rs.id        AS slot_id,
                     rs.capacity,
-                    COUNT(r.id)  AS confirmed_count
+                    COUNT(r.id)  AS occupied_count
                 FROM restaurant_slots rs
                 LEFT JOIN reservations r
                     ON r.slot_id = rs.id
-                   AND r.status  = 'confirmed'
+                   AND r.status IN ('pending_confirmation', 'confirmed')
                 WHERE rs.id = :slot_id
                 GROUP BY rs.id, rs.capacity
                 HAVING COUNT(r.id) > rs.capacity
@@ -263,6 +263,41 @@ def test_concurrent_cancel_confirmed_and_waitlisted_reservations(
         f"Expected {len(all_ids)} total rows, got {total_count} — phantom rows detected"
     )
 
-    # DB invariant: confirmed_count must never exceed capacity at the final committed state.
+    # DB invariant: occupied_count (pending_confirmation + confirmed) must never exceed capacity.
     oversold = _check_oversold(slot.id)
     assert oversold == [], f"DB invariant violated — oversold rows: {oversold}"
+
+
+def test_invariant_detects_pending_confirmation_oversell(
+    slot: RestaurantSlot, db: Session
+):
+    """
+    Regression proof: _check_oversold catches oversell via pending_confirmation rows.
+
+    The old confirmed-only filter returned [] for this scenario, masking a real
+    Model B capacity violation. This test must fail with the old filter and
+    pass with the updated IN ('pending_confirmation', 'confirmed') filter.
+    """
+    proof_capacity = slot.capacity  # 1, per conftest slot fixture
+
+    # Insert capacity+1 pending_confirmation rows with distinct customers.
+    # Direct insertion bypasses the application layer to simulate an oversell
+    # that the invariant helper must detect.
+    for _ in range(proof_capacity + 1):
+        r = Reservation(
+            slot_id=slot.id,
+            customer_id=uuid.uuid4(),
+            status="pending_confirmation",
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=30),
+        )
+        db.add(r)
+    db.commit()
+
+    oversold = _check_oversold(slot.id)
+    assert oversold != [], (
+        "Regression: _check_oversold returned [] for a pending_confirmation oversell — "
+        "the old confirmed-only filter would have missed this Model B violation."
+    )
+    assert oversold[0].occupied_count > proof_capacity, (
+        f"Expected occupied_count > {proof_capacity}, got {oversold[0].occupied_count}"
+    )

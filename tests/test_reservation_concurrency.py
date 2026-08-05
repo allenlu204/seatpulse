@@ -64,7 +64,8 @@ def test_no_oversell_concurrent_reservations(slot: RestaurantSlot, client: TestC
     """
     Send CONCURRENCY reservation requests simultaneously for a slot with
     capacity=1. Asserts that at most 1 reservation is confirmed and that
-    the DB invariant (confirmed_count <= capacity) holds.
+    the DB invariant (occupied_count <= capacity) holds, where occupied
+    includes both pending_confirmation and confirmed (Model B).
     """
     slot_id = str(slot.id)
     customer_ids = [str(uuid.uuid4()) for _ in range(CONCURRENCY)]
@@ -89,19 +90,19 @@ def test_no_oversell_concurrent_reservations(slot: RestaurantSlot, client: TestC
         f"Unexpected status codes: {status_codes}"
     )
 
-    # DB invariant query (from docs/schema-mvp.md):
-    # Any row returned means a slot's confirmed count exceeded its capacity.
+    # DB invariant: any row returned means occupied_count > capacity.
+    # Model B: occupied = pending_confirmation + confirmed.
     with Session(engine) as check_db:
         oversold_rows = check_db.execute(
             text("""
                 SELECT
                     rs.id        AS slot_id,
                     rs.capacity,
-                    COUNT(r.id)  AS confirmed_count
+                    COUNT(r.id)  AS occupied_count
                 FROM restaurant_slots rs
                 LEFT JOIN reservations r
                     ON r.slot_id = rs.id
-                   AND r.status  = 'confirmed'
+                   AND r.status IN ('pending_confirmation', 'confirmed')
                 WHERE rs.id = :slot_id
                 GROUP BY rs.id, rs.capacity
                 HAVING COUNT(r.id) > rs.capacity
