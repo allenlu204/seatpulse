@@ -1,390 +1,996 @@
 # SeatPulse
 
-A backend portfolio project demonstrating reservation correctness, concurrency control, and anti-overselling transaction design in a restaurant reservation system.
-
-The core claim: **the system never oversells seats and never leaves orphaned capacity** — verified by integration tests against a real PostgreSQL instance and by DB-invariant queries after every test run, not by assertion alone.
+SeatPulse 是一個能在高併發情境下正確完成訂位與候補任務的餐廳訂位系統，不僅止於 CRUD，而是透過 PostgreSQL transaction、資料庫鎖定、idempotency、concurrency test 與 DB invariant 防止 confirmed reservation 超過餐廳時段容量的防超賣設計實踐。除了核心訂位流程，SeatPulse 也包含 live waitlist、候補順位、候補遞補、限時 Confirmation、三狀態時段顯示、會員訂位紀錄，以及 Desktop／Mobile 瀏覽器流程驗證。具有會員及訪客雙重訪問渠道，帶給使用者及店家舒適便捷與高度合邏輯性的使用體驗。
 
 ---
 
-## 1. Project Purpose
+# AI 協作開發流程
 
-SeatPulse models the hard part of a restaurant reservation system: what happens when two guests try to book the last seat at the same moment, when a confirmed guest cancels and the first person on the waitlist must be promoted exactly once, or when a guest fails to confirm and the seat must be released and re-offered.
+SeatPulse 採用 Human-in-the-Loop 的 AI 協作方式進行開發。AI 的角色是協助規劃、實作、測試草稿與程式碼審查；專案作者仍負責系統設計、核心交易邏輯、scope 決策、環境操作、測試驗證與最終交付判斷。
 
-The portfolio goal is to show:
-- How `SELECT ... FOR UPDATE` eliminates seat overselling without application-level mutexes.
-- How idempotency keys prevent double-booking from network retries.
-- How a FIFO waitlist promotion is triggered correctly on every cancellation.
-- How expiration is handled by both a Render Cron job and request-driven lazy expiry.
-- How a deterministic six-restaurant seed enables a reproducible live demo.
-- How a spec-driven, evidence-gated development workflow (SeatPulse Workflow v0.1) keeps AI-assisted implementation honest.
+這套流程的目標不是讓 AI 自動完成整個專案，而是透過明確分工、隔離開發、全域規則與可重做證據，降低錯誤、重工與不必要的 token 消耗。
 
-This is a portfolio project, not a production deployment. No zero-downtime guarantees are made.
+## 1. 雙 Agent 分工
+
+AI workflow 採用兩個邏輯角色：
+
+### Planner／Code Reviewer Agent 負責：
+
+- 分析需求與既有程式碼
+- 將需求拆成可執行步驟
+- 確認 scope 與禁止修改範圍
+- 找出可能影響的 regression area
+- 建議測試策略
+- 審查 Coder Agent 的 diff
+- 檢查是否符合 Acceptance Criteria
+- 檢查是否存在過度修改、重複邏輯或 unsupported claim
+
+Planner／Reviewer 不直接主導核心實作，而是負責規格、風險與交付品質。
+
+### Coder Agent 負責：
+
+- 依照已核准的 SPEC 與執行計畫修改程式
+- 僅修改允許範圍內的檔案
+- 建立必要的 unit test、integration test 或 browser test
+- 回報實際修改內容
+- 提供測試結果與已知限制
+- 在發現規格矛盾或核心邏輯風險時停止並回報
+
+Coder Agent 不得自行擴大需求，也不得未經核准修改 reservation transaction、idempotency、concurrency control 或 database invariant。
+
+## 2. Human-in-the-Loop
+
+專案作者是 workflow 的最終控制者，實際負責：
+
+- 核心架構與資料模型設計
+- Reservation transaction 設計
+- Idempotency ordering
+- Concurrency 與防超賣策略
+- Waitlist promotion 規則
+- AI 協作 scope 規劃
+- Planner 產出審核
+- Coder diff review
+- Shell command 與環境操作
+- Database migration 與 seed 驗證
+- pytest、Playwright 與 JMeter 執行
+- Desktop／Mobile 視覺檢查
+- Release integration 與部署決策
+- Portfolio claim 的最終確認
+
+AI 可以協助產生內容，但不能自行宣告 correctness 或 release readiness。
+
+## 3. 使用 Git Worktree 進行平行開發
+
+SeatPulse 使用 Git worktree 將不同任務放在獨立工作目錄與 branch 中執行。例如：
+
+- 一個 worktree 處理 Waitlist 功能與視覺
+- 一個 worktree 處理 Reservation availability 與 UI
+- Release worktree 只負責整合與最終驗證
+
+這種方式可以讓多個 AI session 平行工作，同時避免：
+
+- 在同一工作目錄互相覆蓋檔案
+- 不同任務的未提交變更混在一起
+- 測試報告與 screenshots 被意外覆寫
+- Coder Agent 修改到其他 Agent 負責的檔案
+- 尚未驗證的程式直接進入 release branch
+
+所有 worktree 都必須有明確 branch、起始 commit、檔案所有權與停止條件。
+
+## 4. Constitution 與 Context
+
+專案透過全域 Constitution 與 Project Context，定義所有 AI session 必須遵守的規則。
+
+Constitution 用來規範：
+
+- 核心 domain invariant
+- 不可修改範圍
+- AI 與 Human 的責任邊界
+- Definition of Done
+- 測試優先順序
+- 禁止無限擴大 scope
+- 禁止使用 sleep 或 request timing 解決 concurrency
+- 禁止用 JMeter 取代 correctness test
+- 禁止把規劃中的工具描述成已完成
+- 發生 conflict 或測試失敗時的停止條件
+
+Project Context 則提供：
+
+- 目前 branch 與 release 狀態
+- 已完成的功能
+- 目前 architecture
+- 關鍵檔案位置
+- 已知限制
+- 已驗證的 test evidence
+- 下一個任務允許依賴的 commit
+
+透過固定 context，Agent 不需要在每次任務中重新閱讀與描述整個專案，也能降低規格遺失、重複查詢與錯誤假設。
+
+## 5. Reusable Skills（規劃中，v1 未包含）
+
+對於會反覆執行的任務，可建立 reusable skill 或 instruction package，例如：
+
+- SeatPulse task planning
+- Reservation correctness review
+- Waitlist lifecycle review
+- Regression test selection
+- Release preflight
+- Evidence report generation
+- README factuality audit
+- Worktree startup and cleanup
+
+此功能尚未包含在目前版本，屬於 future exploration。
+
+## 6. Verification-First Delivery
+
+每個 AI 協作任務除了實作功能，也必須保留 correctness 與 regression evidence。
+
+驗證通常分為三層：
+
+### Sanity Test
+
+快速確認新功能的基本路徑可執行，例如：
+
+- Route 可以載入
+- API 回傳預期欄位
+- 按鈕可以操作
+- 頁面沒有立即 crash
+- Database migration 可以執行
+
+### Targeted Test
+
+精準驗證本次修改，例如：
+
+- Slot availability State A／B／C
+- Idempotency replay
+- Waitlist cancellation
+- Confirmation expiry
+- Login/Register error state
+
+### Regression Test
+
+確認主要功能沒有被新修改破壞，例如：
+
+- Reservation transaction
+- Confirmed-capacity invariant
+- Waitlist promotion
+- Authentication flow
+- Header guest/member branching
+- Desktop／Mobile responsive behavior
+
+Task 只有在 Acceptance Criteria、targeted test、必要 regression test、diff review 與 evidence 都完成後，才可以進入 Done 或 release branch。
+
+AI 產出的程式碼不是完成證據。完成證據來自可重做的 command、test result、database invariant、screenshots、review report 與 Git commit。
 
 ---
 
-## 2. Architecture
+# 快速啟動
 
-```mermaid
-flowchart TB
-    subgraph FE ["Frontend (Vite + React 18 + Tailwind)"]
-        SPA["React SPA\nreact-router-dom v6\nnpm run dev → :5173"]
-    end
+## 1. 安裝必要工具
 
-    subgraph BE ["Backend (Render Web Service — Singapore)"]
-        API["FastAPI + Uvicorn\npreDeployCommand: alembic upgrade head\n:8000 (local :8001)"]
-        CRON["Render Cron\n*/5 * * * *\nscripts/expire_pending.py"]
-    end
+啟動專案前，請先安裝：
 
-    subgraph EXT ["External Services"]
-        PG[("Neon PostgreSQL\nap-southeast-1\nSource of truth")]
-        RD[("Upstash Redis\nSingapore\nCache + Rate-limit")]
-    end
+- Git
+- Docker Desktop
+- Docker Compose
+- Node.js
+- npm
 
-    SPA -->|"HTTPS REST"| API
-    API -->|"psycopg2 + SQLAlchemy 2.x"| PG
-    API -->|"redis-py 5 (fail-open)"| RD
-    CRON -->|"direct DB connection"| PG
+確認工具可以正常執行：
+
+```bash
+git --version
+docker --version
+docker compose version
+node --version
+npm --version
 ```
 
-**Layer responsibilities:**
-
-| Layer | Technology | Role |
-|-------|-----------|------|
-| API | FastAPI 0.115+, Uvicorn, Python 3.12 | Request handling, auth, transaction orchestration |
-| ORM | SQLAlchemy 2.x sync + psycopg2-binary | Row-level locking, session lifecycle |
-| Database | PostgreSQL 16 (Neon managed) | Capacity, reservations, users — sole source of truth |
-| Cache | Redis via Upstash | Cache-Aside for restaurant list/detail; Rate limiting. Both fail-open — Redis never participates in reservation correctness. |
-| Migration | Alembic (linear, single head) | `preDeployCommand` runs on every Render deploy |
-| Frontend | React 18, Vite, Tailwind CSS | Guest flow, member dashboard, waitlist queue display |
-| Scheduling | Render Cron (`*/5 * * * *`) | `scripts/expire_pending.py` — batch expiry of overdue `pending_confirmation` rows |
+請先確認 Docker Desktop 已啟動。
 
 ---
 
-## 3. Reservation Lifecycle
-
-```mermaid
-stateDiagram-v2
-    [*] --> pending_confirmation : POST /reservations\n(slot has capacity)
-    [*] --> waitlisted : POST /reservations\n(slot full + allow_waitlist=true)
-    pending_confirmation --> confirmed : POST confirm\n(within deadline)
-    pending_confirmation --> cancelled : deadline exceeded\nor user cancel
-    confirmed --> cancelled : POST cancel\n→ triggers FIFO promotion
-    waitlisted --> pending_confirmation : FIFO promotion\n(on seat freed)\nexpires_at = now + 180 min
-    waitlisted --> cancelled : user cancel
-    cancelled --> [*]
-```
-
-**Status semantics:**
-
-| Status | Occupies a seat | Active (duplicate-check) | Terminal |
-|--------|-----------------|--------------------------|----------|
-| `pending_confirmation` | Yes | Yes | No |
-| `confirmed` | Yes | Yes | No |
-| `waitlisted` | No | Yes | No |
-| `cancelled` | No | No | Yes |
-
-Key rules from `PROJECT_CONSTITUTION.md`:
-- A customer may not hold two active reservations for the same slot.
-- `cancelled` rows are inert and never deleted.
-- `waitlisted` rows do **not** occupy capacity.
-
----
-
-## 4. Transaction and Row-Lock Strategy
-
-Every mutation that reads or writes capacity-affecting state acquires a slot-level row lock before any check:
-
-```sql
-SELECT * FROM restaurant_slots WHERE id = :slot_id FOR UPDATE
-```
-
-This is the **only** permitted serialization primitive. No optimistic locking, no application-level mutexes, no sleep-based retry.
-
-**Create path — three-layer idempotency guard:**
-
-1. Pre-lock read for existing idempotency key (fast path, avoids unnecessary lock).
-2. Acquire `FOR UPDATE` lock on the slot row.
-3. Post-lock re-read of idempotency key (race-safe, covers the window between 1 and 2).
-4. `IntegrityError` catch on INSERT (last-resort concurrency guard).
-
-All three checks are present in `app/services/reservation.py`.
-
-**Lock acquisition order:** when multiple slots would be locked in one operation, acquire locks in ascending `slot_id` UUID order to prevent deadlock. One slot lock = one bounded transaction.
-
-**Concurrency test evidence:** `tests/test_reservation_concurrency.py` and `tests/test_reservation_waitlist_concurrency.py` verify no oversell occurs under `ThreadPoolExecutor` load against a live PostgreSQL instance.
-
----
-
-## 5. Occupied-Capacity Invariant
-
-```
-occupied_count = COUNT(status IN ('pending_confirmation', 'confirmed'))
-occupied_count <= slot.capacity   at every commit boundary
-```
-
-`waitlisted` does NOT count toward occupancy — a waitlisted customer holds a queue position, not a seat.
-
-**Verified by DB-invariant query after every full test run:**
-
-```sql
-SELECT rs.id, rs.capacity, COUNT(r.id) AS occupied
-FROM restaurant_slots rs
-LEFT JOIN reservations r ON r.slot_id = rs.id
-  AND r.status IN ('pending_confirmation', 'confirmed')
-GROUP BY rs.id, rs.capacity
-HAVING COUNT(r.id) > rs.capacity;
--- INT-BE-DEMO-01 result: 0 rows
-```
-
-**Waitlist capacity invariant** (separately verified):
-
-```sql
-SELECT rs.id, rs.waitlist_capacity,
-       COUNT(r.id) FILTER (WHERE r.status = 'waitlisted') AS waitlisted_count
-FROM restaurant_slots rs
-LEFT JOIN reservations r ON r.slot_id = rs.id
-GROUP BY rs.id, rs.waitlist_capacity
-HAVING COUNT(r.id) FILTER (WHERE r.status = 'waitlisted') > rs.waitlist_capacity;
--- INT-BE-DEMO-01 result: 0 rows
-```
-
----
-
-## 6. Idempotency Precedence
-
-Idempotency replay precedes all other checks, in this exact order (from `PROJECT_CONSTITUTION.md` §4):
-
-1. **Idempotency key match** → return existing row (HTTP 200), never 4xx/5xx.
-2. **Duplicate active reservation check** — same `(slot_id, customer_id)` already active.
-3. **Capacity check** — `occupied_count < slot.capacity`.
-4. **Waitlist capacity check** — `waitlisted_count < slot.waitlist_capacity`.
-
-An idempotency match with a mismatched `slot_id` returns `409 idempotency_key_conflict`. An idempotency match never triggers promotion or expiry.
-
----
-
-## 7. Waitlist FIFO and Queue Position
-
-**Promotion order:** oldest waitlisted reservation per slot, ordered by `created_at ASC, id ASC`. Exactly one promotion per freed seat. Promotion sets:
-- `status → pending_confirmation`
-- `expires_at = server_now + 180 minutes`
-- `promoted_from_waitlist_at = server_now`
-
-**`queue_position` is computed at query time** — it is not stored as a database column. A window function or correlated subquery counts how many `waitlisted` rows for the same slot have an earlier `(created_at, id)`. This ensures the displayed position always reflects the current queue state without any write operation.
-
-`queue_position` is `null` for all non-waitlisted rows.
-
-**Frontend integration:** `FE-MEMBER-01B` (`b289e38`) renders `queue_position` on the Waitlist page and the Ready-to-Confirm state after promotion. Queue position display tested in `tests/test_be_wait_02.py` and `tests/test_demo_data_01.py`.
-
----
-
-## 8. Expiration and Render Cron
-
-**Two expiry paths:**
-
-| Path | Trigger | Implementation |
-|------|---------|---------------|
-| Batch | Render Cron `*/5 * * * *` | `scripts/expire_pending.py` — scans all `pending_confirmation` rows with `expires_at <= now`, cancels and promotes in one bounded transaction per slot |
-| Request-driven | Any GET lookup of a `pending_confirmation` row | `app/services/reservation.py` — expiry check inline before response; triggers one FIFO promotion attempt |
-
-**Initial booking deadline:** `expires_at = created_at + 30 minutes` (guest must confirm within 30 min).
-**Promoted-from-waitlist deadline:** `expires_at = server_now + 180 minutes` (longer window for returning customers).
-
-`scripts/expire_pending.py` exits 0 with a JSON summary: `{"scanned_slots": N, "expired_reservations": N, "promoted_reservations": N, "skipped_candidates": N, "failures": 0}`.
-
-Tested by: `tests/test_be_exp_01.py`.
-
----
-
-## 9. Six-Restaurant Demo Seed
-
-`scripts/seed_demo.py` creates a fully deterministic, reproducible demo dataset:
-
-**Six restaurants** (松 竹 梅 雪 月 花 — Chinese characters for pine, bamboo, plum, snow, moon, flower), each with a distinct capacity and occupancy profile.
-
-**252 time slots:** rolling Day 0–6 window in Asia/Taipei timezone, 6 time ranges per day (09:00–11:00, 11:00–13:00, 13:00–15:00, 15:00–17:00, 17:00–19:00, 19:00–21:00), 6 restaurants × 7 days × 6 ranges = 252 slots.
-
-**1218 fake reservations:** 756 `confirmed` + 462 `waitlisted`, locked to per-restaurant capacity and occupancy profiles from `scripts/demo_spec.py`.
-
-**Deterministic IDs:** all restaurant, slot, customer, and reservation UUIDs are derived from `uuid5(NAMESPACE_URL, "seatpulse:demo-seed:v1")` — rerunning seed produces the same PKs and hits the existing rows rather than inserting duplicates.
-
-**`is_active` filter:** all non-demo restaurants are set `is_active = False` (never deleted). `GET /restaurants` returns only active restaurants (migration `f8a3b1c2d4e5`).
-
-**Idempotency verified:**
-- First run: `restaurants_created=6, slots_created=252, reservations_created=1218`
-- Second run: `restaurants_created=0, slots_created=0, reservations_created=0`
-
-Tested by: `tests/test_demo_spec.py` (12 pure unit tests), `tests/test_demo_data_01.py` (18 runtime tests), `tests/test_demo_seed.py` (7 structural tests).
-
----
-
-## 10. Testing Strategy
-
-**Three test tiers:**
-
-| Tier | Files | What it proves |
-|------|-------|----------------|
-| Unit (pure) | `test_demo_spec.py` | Deterministic ID generation; no DB required |
-| Integration (single-session) | `test_auth.py`, `test_me_reservations.py`, `test_reservation_cancellation.py`, `test_reservation_idempotency.py`, `test_reservation_lookup_token.py`, `test_reservation_waitlist.py`, `test_restaurant_cache.py`, `test_rate_limit.py`, `test_public_demo_guards.py`, `test_deployment_settings.py`, `test_demo_seed.py`, `test_be_exp_01.py`, `test_be_state_01b_envelopes.py`, `test_be_state_01c_pending_creation.py`, `test_be_state_01d_confirm.py`, `test_be_wait_02.py`, `test_be_wait_03.py`, `test_pending_confirmation_schema.py`, `test_demo_data_01.py` | State machine correctness, API contract, idempotency replay, cache behaviour |
-| Concurrency | `test_reservation_concurrency.py`, `test_reservation_waitlist_concurrency.py` | No oversell under `ThreadPoolExecutor` parallel load against real PostgreSQL |
-
-**FINAL-BE-DEMO-02 (integration branch `ae50e84`):** `386 passed, 0 failed`
-
-**Integrated release verification (Gate 2A, isolated DB `seatpulse_test_release_gate2`, Redis DB 2, branch `release/seatpulse-demo-v1`):** `397 passed, 0 failed, 2 warnings`
-
-**Playwright integrated run (Gate 2B closure, 7 specs, desktop + mobile, branch `release/seatpulse-demo-v1`):** `67 passed, 0 failed, 3 expected skips`
-
-Tests run inside Docker Compose against a real PostgreSQL 16 instance — no mocked DB.
-
-**Evidence hierarchy (from `PROJECT_CONSTITUTION.md` §6):**
-- `pytest` — proves state-machine correctness
-- DB-invariant queries — proves no data corruption persisted across test lifecycle
-- JMeter — throughput evidence (supplementary; does not prove no oversell)
-
----
-
-## 11. Claude Code Collaboration Boundary
-
-This project uses **SeatPulse Workflow v0.1** — a spec-driven development protocol where each feature is implemented by Claude Code under a locked spec and verified by the human before commit.
-
-**Human-designed (not delegated):**
-- `SELECT ... FOR UPDATE` serialization strategy
-- Occupied-count formula (`pending_confirmation + confirmed`, not `confirmed` alone)
-- FIFO promotion ordering (`created_at ASC, id ASC`)
-- Idempotency key triple-check protocol
-- Waitlist capacity invariant formula
-- Expiry-triggers-promotion semantics
-- All DB-invariant query assertions
-- All concurrency test assertions
-
-**Claude Code implemented under spec:**
-- API router skeleton, Pydantic schema boilerplate
-- Migration file scaffold (structure only; upgrade/downgrade functions reviewed by human)
-- Test file boilerplate and fixture setup
-- `seed_demo.py` and `demo_spec.py` implementation (deterministic UUID logic specified by human)
-- Documentation (this README and `docs/demo/`)
-
-**Governance:** `PROJECT_CONSTITUTION.md` (canonical commit `ca0d7f4`) defines what Claude Code may and may not decide. `docs/agents/implementation-agent.md` defines the per-session execution protocol: read spec → implement write-owned files → run tests → DB invariants → stage exact paths → commit. One session = one task = at most one commit.
-
----
-
-## 12. Local Setup
-
-**Prerequisites:** Docker, Docker Compose, Python 3.12, Node.js 18+
+## 2. 下載專案
 
 ```bash
 git clone https://github.com/allenlu204/seatpulse.git
 cd seatpulse
-cp .env.example .env
-# Edit .env: set JWT_SECRET_KEY (at least 32 bytes)
-# generate: python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-**Start all services:**
+---
+
+## 3. 建立 Backend 環境設定
+
+在專案根目錄建立 `.env`。若 repository 已提供 `.env.example`：
+
+### Windows PowerShell
+
+```powershell
+Copy-Item .env.example .env
+```
+
+### macOS／Linux
 
 ```bash
-docker compose up --build
+cp .env.example .env
 ```
 
-| Service | URL |
-|---------|-----|
-| API | http://localhost:8001 |
-| Swagger UI | http://localhost:8001/docs |
-| PostgreSQL | localhost:5432 |
+`.env` 用來提供 Backend、PostgreSQL、Redis 與認證相關設定。請勿把包含正式密碼或 secret 的 `.env` commit 到 Git。
 
-**Run migrations:**
+建立後先驗證 Docker Compose 設定：
+
+```bash
+docker compose config
+```
+
+若此指令出現缺少環境變數的錯誤，請先依 `.env.example` 補齊設定，再繼續下一步。
+
+---
+
+## 4. 建置並啟動 Backend 服務
+
+在專案根目錄執行：
+
+```bash
+docker compose up -d --build
+```
+
+確認服務狀態：
+
+```bash
+docker compose ps
+```
+
+主要服務包含：
+
+| Service | 用途 |
+|---------|------|
+| `api` | FastAPI Backend |
+| `db` | PostgreSQL |
+| `redis` | Redis |
+
+預設 Backend 對外位置：
+
+```
+http://localhost:8001
+```
+
+---
+
+## 5. 執行 Database Migration
 
 ```bash
 docker compose exec api alembic upgrade head
-docker compose exec api alembic current
-# Expected head: f8a3b1c2d4e5
 ```
 
-**Load demo data:**
+確認目前 migration revision：
+
+```bash
+docker compose exec api alembic current
+```
+
+確認 repository 只有一個 migration head：
+
+```bash
+docker compose exec api alembic heads
+```
+
+目前整合版本的 Alembic head 為：
+
+```
+f8a3b1c2d4e5
+```
+
+---
+
+## 6. 建立 Demo Data
 
 ```bash
 docker compose exec api python scripts/seed_demo.py
-# Expected: restaurants_created=6, slots_created=252, reservations_created=1218
 ```
 
-**Run tests:**
+此指令會建立：
+
+- Demo restaurants
+- 未來日期的 restaurant slots
+- Demo reservations（包含 confirmed 與 waitlisted 資料）
+
+`seed_demo.py` 使用 rolling future window，因此產生的 slot 數量可能隨執行日期不同。Slot 數量不是永久固定 invariant。
+
+可再次執行 seed，確認在相同時間窗口下不會重複建立資料：
 
 ```bash
-docker compose exec api pytest tests/ -q
-# Expected: 397 passed, 0 failed
+docker compose exec api python scripts/seed_demo.py
 ```
 
-**Frontend (separate terminal):**
+第二次執行應顯示建立數量為 `0`。
+
+---
+
+## 7. 確認 Backend 正常
+
+開啟：
+
+```
+http://localhost:8001/health
+```
+
+預期回應：
+
+```json
+{"status": "ok"}
+```
+
+FastAPI Swagger UI：
+
+```
+http://localhost:8001/docs
+```
+
+OpenAPI schema：
+
+```
+http://localhost:8001/openapi.json
+```
+
+---
+
+## 8. 建立 Frontend 環境設定
+
+進入 Frontend 目錄：
 
 ```bash
 cd frontend
-npm install
-npm run dev
-# Frontend: http://localhost:5173
 ```
 
-**Stop:**
+建立 `frontend/.env.local`，內容如下：
+
+```env
+VITE_API_MODE=live
+VITE_API_BASE_URL=http://localhost:8001
+```
+
+`VITE_API_MODE=live` 代表 Frontend 使用真實 Backend API，而不是 mock data。
+
+### Windows PowerShell 建立方式
+
+```powershell
+@"
+VITE_API_MODE=live
+VITE_API_BASE_URL=http://localhost:8001
+"@ | Set-Content .env.local
+```
+
+### macOS／Linux 建立方式
 
 ```bash
-docker compose down          # keep volumes
-docker compose down -v       # drop volumes (fresh DB on next up)
+cat > .env.local <<'EOF'
+VITE_API_MODE=live
+VITE_API_BASE_URL=http://localhost:8001
+EOF
 ```
 
 ---
 
-## 13. Demo Flow
+## 9. 安裝 Frontend Dependencies
 
-A live demo runs in approximately 5–8 minutes. Full step-by-step instructions with URLs, expected DB states, and observation notes are in [`docs/demo/SEATPULSE_DEMO_SCRIPT.md`](docs/demo/SEATPULSE_DEMO_SCRIPT.md).
+```bash
+npm ci
+```
 
-**Summary path:**
-1. Backend health check: `GET /health` → `{"status":"ok"}`.
-2. Home page (`/`) — six-restaurant hero, navigation.
-3. Register / Login (`/register`, `/login`) — JWT-based member auth.
-4. Reservation flow (`/reservation`) — restaurant → date → time slot.
-   - State A: slot has confirmed capacity → direct reservation → `pending_confirmation`.
-   - State B: slot full, waitlist available → join Waitlist → `waitlisted` + `queue_position`.
-   - State C: waitlist also full → Reserve button disabled.
-5. Confirmation page (`/confirmation`) — countdown to deadline, Confirm / Cancel.
-6. My Reservations (`/account/reservations`) — active + waitlisted cards with `queue_position`.
-7. Waitlist page (`/waitlist`) — own position in live FIFO queue.
-8. Cancel an occupying reservation → waitlisted row promoted to `pending_confirmation` (FIFO).
-9. Thanks page (`/thanks`) — post-confirm success with restaurant name.
-10. About / Future (`/about`, `/future`) — portfolio context.
-11. DB invariant queries + `expire_pending.py` output (failures: 0) — correctness evidence.
+`npm ci` 會依照 `frontend/package-lock.json` 安裝固定版本的 dependencies。
 
 ---
 
-## 14. Known Limitations
+## 10. 啟動 Frontend
 
-- **No real-time queue position updates.** `queue_position` is computed on each GET request. There is no WebSocket or SSE push — a guest must refresh to see their position change after a promotion.
-- **No email/SMS notifications.** Guests receive no out-of-band notification when promoted from the waitlist. This is a deliberate out-of-scope decision for this portfolio project.
-- **No admin mutation endpoints in demo mode.** `POST /restaurants` and `POST /restaurants/{id}/slots` are hidden and return 404 when `PUBLIC_DEMO_MODE=true`.
-- **No OAuth2 social login.** Auth is JWT-only (HS256). No social provider integration.
-- **No CI/CD pipeline.** Tests must be run manually inside Docker Compose.
-- **JMeter evidence is Neon free-tier hardware only.** Throughput numbers reflect the free tier and are not representative of production load capacity.
-- **Production deployment pending.** Render deployment to `deploy/render-interactive` branch is authorized by `FINAL-RELEASE-01`, which has not yet been executed. Live URLs in this README are placeholders until that task is accepted.
+```bash
+npm run dev -- --host 127.0.0.1 --port 5173
+```
+
+開啟：
+
+```
+http://localhost:5173
+```
+
+此時應可看到 SeatPulse Home 頁面。
 
 ---
 
-## Key Commit References
+## 11. 停止專案
 
-| Milestone | Commit | Description |
-|-----------|--------|-------------|
-| BE-EXP-01 | `e207557` | Expiry of pending confirmations |
-| BE-WAIT-02 | `105f728` | Waitlist capacity enforcement + FIFO promotion |
-| BE-WAIT-03 | `b95d21a` | Trusted `queue_position` (computed, not stored) |
-| FE-MEMBER-01B | `b289e38` | Waitlist page + Ready-to-Confirm UI |
-| INT-BE-DEMO-01 | `77de276` | Backend + Demo integration (373 passed) |
-| FINAL-BE-DEMO-02 | `ae50e84` | Release integration: BE-WAIT-03 + final specs (386 passed) |
-| Release assembly | `1ddc439` | Assemble SeatPulse demo candidate |
-| Date/time selection | `0c32afd` | Refine reservation date and time selection |
-| Slot availability (State A/B/C) | `79d4766` | Expose and render slot availability read model |
-| Home + reservation layout | `7d39dc6` | Polish home image and reservation layout |
-| About + Future pages | `62e4e75` | Complete About and Future portfolio pages |
-| Navigation + confirmation | `f98e071` | Align navigation and confirmation states |
-| Live member Waitlist | `1d3c68c` | Connect live member Waitlist (BE-WAIT-03) |
-| Waitlist visual layout | `834619a` | Integrate waitlist visual layout |
-| Confirmation + account pages | `55bfa6a` | Polish confirmation and account pages |
-| Gate 2B E2E closure | `d5f10dc` | Align integrated selectors and API isolation |
+先在 Frontend terminal 按下：
 
-Alembic migration head: `f8a3b1c2d4e5` (`add_is_active_to_restaurants_and_slot_uniqueness`)
+```
+Ctrl+C
+```
+
+回到專案根目錄後停止 Docker services：
+
+```bash
+docker compose down
+```
+
+若希望保留 PostgreSQL data volume，請不要加入 `-v`。以下指令會連同 volume 一起刪除，除非確定要重建資料，否則不要執行：
+
+```bash
+docker compose down -v
+```
+
+---
+
+# 建議 Demo 流程
+
+專案啟動後，建議依照以下順序展示（完整步驟請見 [`docs/demo/SEATPULSE_DEMO_SCRIPT.md`](docs/demo/SEATPULSE_DEMO_SCRIPT.md)）：
+
+1. 開啟 `Home`（`/`）
+2. 使用 `Register`（`/register`）建立帳號
+3. 使用 `Login`（`/login`）登入
+4. 進入 `Reservation`（`/reservation`）
+5. 選擇 restaurant
+6. 選擇 date 與 time slot
+7. 展示 State A／B／C 三種 availability state
+8. 建立直接訂位或加入 waitlist
+9. 進入 `Confirmation`（`/confirmation`）查看 countdown
+10. 在 `My Reservations`（`/account/reservations`）查看訂位狀態
+11. 在 `Waitlist`（`/waitlist`）查看自己的候補順位
+12. 展示候補 promotion 後前往 `Confirmation`
+13. 開啟 `About`（`/about`）查看架構與測試證據
+14. 開啟 `Future`（`/future`）查看尚未包含在 v1 的規劃
+
+---
+
+# 專案解決的問題
+
+一般餐廳訂位系統不只需要建立 reservation。當多名使用者同時搶同一個時段時，系統必須回答：
+
+- 是否可能超賣？
+- 相同 request 重送會不會建立兩筆 reservation？
+- 已滿時能否安全加入 waitlist？
+- 取消 confirmed reservation 後要如何遞補？
+- 候補成功後，座位要保留多久？
+- Frontend 顯示有空位時，是否代表提交一定成功？
+- 如何證明 transaction 在 concurrency 下仍正確？
+
+SeatPulse 透過 Backend transaction、row locking、idempotency、狀態規則與自動化測試處理這些問題。
+
+---
+
+# 核心功能
+
+## 高併發訂位
+
+多人同時對相同 slot 建立 reservation 時，Backend 會在 transaction 中取得 row lock 並重新檢查目前 occupied 數量。
+
+Frontend 顯示的 availability 只提供操作提示。最終判定仍由以下 API 與資料庫 transaction 負責：
+
+```
+POST /reservations
+```
+
+## Confirmed Capacity 防超賣
+
+每個時段容量以以下欄位為準：
+
+```
+restaurant_slots.capacity
+```
+
+以下狀態的 reservation **計入** occupied capacity：
+
+- `pending_confirmation`（等待確認中，已佔座位）
+- `confirmed`（已完成訂位）
+
+核心 invariant：
+
+```
+occupied_count = COUNT(status IN ('pending_confirmation', 'confirmed'))
+occupied_count <= restaurant_slots.capacity
+```
+
+以下狀態**不計入** occupied capacity：
+
+- `waitlisted`（候補中，不佔座位）
+- `cancelled`（已取消）
+
+## Idempotency
+
+Client 可以在建立 reservation 時提供 idempotency key。當相同 request 因為 timeout、網路問題或重試而再次送出時，Backend 會回傳原本的結果，而不是建立第二筆 reservation。
+
+Idempotency replay 必須早於：
+
+- duplicate active reservation 檢查
+- slot full 檢查
+
+否則正常 retry 可能被錯誤判定為重複訂位或時段已滿。
+
+## Duplicate Active Reservation
+
+SeatPulse 將以下情況定義為 duplicate active reservation：
+
+```
+相同 slot_id + 相同 customer_id + 狀態屬於 active
+（pending_confirmation、confirmed、waitlisted）
+```
+
+同一名顧客不能在相同 slot 同時持有多筆 active reservation。`cancelled` 不屬於 active reservation。
+
+## Live Waitlist
+
+當 confirmed capacity 已滿，但 waitlist 尚有空間時，會員可以加入真實候補名單。Waitlist 功能包含：
+
+- 使用者自己的 active waitlisted reservations
+- 使用者自己的 `queue_position`
+- 匿名 `#1` 到 `#N` 候補視覺
+- 取消候補
+- 候補成功後進入 `pending_confirmation`
+- 前往 `Confirmation` 完成訂位
+
+SeatPulse 不會顯示其他候補者的個人資料（姓名、Email、customer ID、建立時間）。
+
+## Waitlist Promotion
+
+當 confirmed reservation 被取消並釋出容量時，符合條件的 waitlisted reservation 可被 promotion 為 `pending_confirmation`。
+
+Promotion 後使用者必須在期限內完成確認。若超過期限，該 reservation 不會自動成為 `confirmed`。
+
+## Confirmation Countdown
+
+`Confirmation` 頁面的 countdown 使用 Backend 回傳的：
+
+```
+server_now
+expires_at
+```
+
+Frontend 不建立獨立 deadline。直接進入 `/confirmation` 且沒有待確認訂位時，頁面會顯示：
+
+```
+目前沒有待確認訂位
+```
+
+等待逾時時，頁面會顯示：
+
+```
+等候逾時，請再次建立訂單
+```
+
+此時 Confirm 按鈕仍會保留在頁面上，但呈現 disabled 狀態。
+
+---
+
+# Reservation Availability States
+
+Reservation 頁面會顯示三種 advisory availability state。
+
+## State A：可直接訂位
+
+此時段仍有 confirmed capacity。使用者可以直接建立 reservation。
+
+## State B：confirmed 已滿，但仍可候補
+
+此時段無法再直接建立 confirmed reservation，但 waitlist 尚有空間。Frontend 會：
+
+- 顯示斜線狀態
+- 顯示中文候補提示
+- 自動啟用 `allow_waitlist`
+- 允許使用者提交候補 request
+
+## State C：confirmed 與 waitlist 都已滿
+
+Frontend 會：
+
+- 顯示 disabled state
+- 使用白色時段格
+- 顯示「候補已滿」
+
+使用者無法選取此 slot。
+
+## Availability Read Model
+
+Backend 的 slot response 包含以下 read-only fields：
+
+```
+confirmed_remaining
+waitlist_remaining
+can_reserve
+can_join_waitlist
+is_waitlist_full
+```
+
+這些欄位用於改善 Frontend 操作體驗。它們不保證提交時仍有相同 availability，因為其他使用者可能在讀取 slot 與提交 reservation 之間完成訂位。
+
+```
+Availability UI 是 advisory
+POST /reservations 與 database transaction 才是最終 authority
+```
+
+---
+
+# Reservation Status
+
+| Status | 是否計入 occupied capacity | 是否屬於 active reservation | 說明 |
+|--------|--------------------------|---------------------------|------|
+| `pending_confirmation` | 是 | 是 | 等待確認中，已佔座位 |
+| `confirmed` | 是 | 是 | 已完成訂位 |
+| `waitlisted` | 否 | 是 | 正在候補，不佔座位 |
+| `cancelled` | 否 | 否 | 已取消，不可逆 |
+
+**注意：** `expired` 不是 persisted reservation status。它是一個衍生的 UI 生命週期描述：當 `pending_confirmation` 的 `expires_at` 已過時，Backend 會在讀取或 cron 掃描時將該 reservation 轉為 `cancelled`（`cancellation_reason = 'confirmation_expired'`）。資料庫不會儲存 `expired` 狀態。
+
+---
+
+# Guest 與 Member 流程
+
+## Guest Header
+
+Guest 可以看到：
+
+```
+HOME  RESERVATION  WAITLIST  CONFIRMATION  ABOUT  FUTURE  REGISTER  LOGIN
+```
+
+Guest 進入 `/waitlist` 時：
+
+- 不會自動 redirect
+- 不會看到 fake reservation
+- 會看到中文登入提示
+- 可以前往 Login 或 Register
+
+## Member Header
+
+登入後可以看到：
+
+```
+HOME  RESERVATION  WAITLIST  CONFIRMATION  MY RESERVATIONS  THANKS  ABOUT  FUTURE  LOGOUT
+```
+
+Member 可以查看：
+
+- 自己的 reservation
+- 自己的 waitlist position
+- promoted pending confirmation
+- active 與 historical reservations
+
+---
+
+# 系統架構
+
+```
+React / Vite Frontend (localhost:5173)
+        |
+        | HTTP / JSON
+        v
+FastAPI API (localhost:8001)
+        |
+   +----+----+
+   |         |
+   v         v
+PostgreSQL  Redis
+(Source of  (Cache +
+ Truth)      Rate-limit,
+             fail-open)
+```
+
+| 類別 | 技術 |
+|------|------|
+| Frontend | React 18、Vite、Tailwind CSS |
+| Backend | FastAPI、Uvicorn、Python 3.12 |
+| Database | PostgreSQL 16（Docker Compose 本地 / Neon 部署） |
+| Cache／Supporting State | Redis（Docker Compose 本地 / Upstash 部署），fail-open |
+| Migration | Alembic（線性單 head） |
+| Container | Docker Compose |
+| Backend Test | pytest |
+| Browser Test | Playwright |
+| Load Test | JMeter |
+
+---
+
+# 測試策略
+
+SeatPulse 將 correctness、browser flow 與 load evidence 分開處理。
+
+## pytest
+
+pytest 用於證明：
+
+- Unit behavior
+- API integration
+- Database transaction
+- Idempotency
+- Duplicate-active rule
+- Confirmed-capacity invariant
+- Reservation concurrency
+- Waitlist concurrency
+- Promotion lifecycle
+- Slot availability read model
+
+目前整合版本的 Backend evidence：
+
+```
+397 passed, 0 failed, 2 warnings
+```
+
+完整 suite 使用獨立 PostgreSQL database 與獨立 Redis database 執行，不使用 release demo database。
+
+Gate 2A 測試環境：
+
+```
+Database: seatpulse_test_release_gate2
+Redis:    DB 2
+```
+
+## Playwright
+
+Playwright 用於驗證：
+
+- Guest／Member Header
+- Register／Login
+- Home Desktop／Mobile
+- Reservation restaurant／date／time interaction
+- State A／B／C
+- Waitlist queue position
+- Waitlist cancellation
+- Promotion to Confirmation
+- Confirmation empty／pending／expired states
+- My Reservations
+- Thanks
+- About／Future
+- Desktop／Mobile horizontal overflow
+
+目前整合版本的 Browser evidence：
+
+```
+67 passed, 0 failed, 3 expected skips
+```
+
+Gate 2B closure 使用：
+
+```
+Database:      seatpulse_test_release_gate2b_closure
+Redis:         DB 4
+Temporary API: http://localhost:8002
+```
+
+Node-side fixture 透過 `E2E_API_BASE_URL`；Browser Frontend 透過 `VITE_API_BASE_URL` 連到 isolated API，因此不會污染 release database。
+
+## JMeter
+
+JMeter 用於：
+
+- Load test
+- Demo evidence
+- Request throughput 觀察
+- API response 行為展示
+
+JMeter 不能單獨證明系統不會超賣。防超賣 correctness 來自：
+
+- Database invariant
+- Transaction design
+- Row locking
+- pytest concurrency test
+- Isolated database evidence
+
+Playwright 也不能取代 Backend transaction 與 concurrency test。
+
+---
+
+# Release Evidence
+
+目前 release candidate 已驗證：
+
+```
+Backend pytest:      397 passed, 0 failed, 2 warnings
+Frontend Playwright: 67 passed, 0 failed, 3 expected skips
+Alembic:             single head f8a3b1c2d4e5
+Release API:         http://localhost:8001/health → {"status": "ok"}
+```
+
+Release database 的最終 snapshot：
+
+| 檢查項目 | 結果 |
+|---------|------|
+| Active canonical restaurants | 6 |
+| Active E2E-/TEST- restaurants | 0 |
+| Active restaurant slot rows | 288 |
+| Confirmed-capacity violations | 0 |
+| Duplicate-active violations | 0 |
+
+`288` 是目前 rolling seed 的 snapshot，不是永久固定數量。零筆 DB invariant violation 只代表目前 release database snapshot 是乾淨的。更完整的 concurrency correctness 證據來自 transaction design 與 isolated pytest suite。
+
+---
+
+# 專案限制
+
+SeatPulse v1 尚未包含：
+
+- 真實 Email notification
+- 真實 SMS notification
+- WebSocket 即時候補更新
+- Server-Sent Events
+- 跨顧客候補個人資料
+- OAuth social login
+- Kafka
+- Kubernetes
+- Microservices
+- Chaos testing infrastructure
+- Production-grade observability stack
+- 正式 production deployment
+
+Waitlist position 需要重新整理頁面才能取得最新狀態。Availability display 為 advisory，無法取代 Reservation POST transaction。在 `PUBLIC_DEMO_MODE=true` 時，不提供完整 admin mutation capability。
+
+---
+
+# AI 協作說明
+
+本專案使用 Claude Code 協助部分開發工作，包括：
+
+- Scaffold
+- Router／Schema 骨架
+- Frontend 視覺實作
+- Test skeleton
+- Playwright coverage
+- README 與 evidence report 草稿
+- Diff review
+- 文件整理
+
+AI output 不被直接視為 correctness 證據。核心 correctness 仍依賴：
+
+- Reservation transaction design
+- Idempotency ordering
+- Database invariant
+- Concurrency tests
+- pytest
+- Playwright
+- Git commits
+- 可重做的測試證據
+- 人工 code review
+
+以下 Claude workflow extension 並未包含在 v1，屬於 future exploration（不能宣稱已完成）：
+
+- Hooks
+- Skills
+- Subagents（正式 MCP／plugin 架構）
+- Unsloth
+
+---
+
+# 常見問題
+
+## Backend 無法啟動
+
+先確認 Docker Desktop 正在執行：
+
+```bash
+docker compose ps
+docker compose logs --tail=100 api
+```
+
+確認 `.env` 存在，並執行：
+
+```bash
+docker compose config
+```
+
+## `/health` 無法連線
+
+確認 `api` container 是否正常：
+
+```bash
+docker compose ps
+```
+
+查看 logs：
+
+```bash
+docker compose logs --tail=100 api
+```
+
+確認 port `8001` 沒有被其他程式占用。
+
+## Frontend 顯示 mock data
+
+確認 `frontend/.env.local` 包含：
+
+```env
+VITE_API_MODE=live
+VITE_API_BASE_URL=http://localhost:8001
+```
+
+修改 `.env.local` 後需要重新啟動 Vite：
+
+```bash
+npm run dev -- --host 127.0.0.1 --port 5173
+```
+
+## Frontend 無法連到 Backend
+
+先確認：
+
+```
+http://localhost:8001/health
+```
+
+可以正常回傳：
+
+```json
+{"status": "ok"}
+```
+
+再確認 Frontend 使用：
+
+```env
+VITE_API_BASE_URL=http://localhost:8001
+```
+
+## Port 已被占用
+
+### Windows PowerShell 查詢 `5173`
+
+```powershell
+Get-NetTCPConnection -LocalPort 5173 -State Listen
+```
+
+### Windows PowerShell 查詢 `8001`
+
+```powershell
+Get-NetTCPConnection -LocalPort 8001 -State Listen
+```
+
+停止 process 前，請先確認該 process 確實屬於本專案。
+
+---
+
+# 延伸文件
+
+完整 release evidence：
+
+```
+docs/agents/final_release_report_integrated.md
+```
+
+Evidence index：
+
+```
+docs/evidence/FINAL_EVIDENCE_INDEX.md
+```
+
+Demo script：
+
+```
+docs/demo/SEATPULSE_DEMO_SCRIPT.md
+```
+
+Demo deck：
+
+```
+docs/demo/SEATPULSE_DEMO_DECK.md
+```
+
+---
+
+# 專案狀態
+
+SeatPulse 目前為 demo-ready release candidate。
+
+目前已完成：
+
+- Transaction-safe reservation flow
+- Confirmed-capacity protection（`pending_confirmation + confirmed` 計入）
+- Idempotency
+- Live Waitlist
+- Queue position
+- Waitlist cancellation
+- Waitlist promotion
+- Confirmation countdown
+- Slot availability read model
+- State A／B／C Frontend
+- My Reservations
+- Thanks
+- Desktop／Mobile responsive pages
+- Backend correctness verification（397 passed）
+- Browser-flow verification（67 passed）
+- Release evidence consolidation
+
+正式 production deployment 尚未包含在目前版本。
