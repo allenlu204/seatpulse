@@ -217,6 +217,18 @@ cp .env.example .env
 
 `.env` 用來提供 Backend、PostgreSQL、Redis 與認證相關設定。請勿把包含正式密碼或 secret 的 `.env` commit 到 Git。
 
+### 設定 JWT_SECRET_KEY
+
+`.env.example` 的 `JWT_SECRET_KEY` 預設為佔位值（`REPLACE_WITH_A_STRONG_RANDOM_SECRET`）。FastAPI 啟動時會驗證此欄位，並拒絕使用佔位值——**必須在啟動 API 前將佔位值替換為實際產生的開發用 secret**，否則 API 容器無法正常啟動。
+
+執行以下指令產生本地開發用 secret：
+
+```powershell
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+將輸出的字串填入 `.env` 的 `JWT_SECRET_KEY=` 後方，取代佔位值。請勿將 `.env` 或其中的 secret commit 到 Git。
+
 建立後先驗證 Docker Compose 設定：
 
 ```bash
@@ -395,6 +407,8 @@ http://localhost:5173
 ```
 
 此時應可看到 SeatPulse Home 頁面。
+
+> **注意：** 預期 URL 為 `http://localhost:5173`。若 Vite 顯示「Port 5173 is in use」並自動切換至其他 port，代表 `5173` 已被其他程序使用。啟動前若需確認 port 狀態，請參閱下方「[Port 已被占用](#port-已被占用)」排查步驟，確認並釋放該 port 後再重新啟動 Vite。
 
 ---
 
@@ -950,7 +964,7 @@ Get-NetTCPConnection -LocalPort 5173 -State Listen
 Get-NetTCPConnection -LocalPort 8001 -State Listen
 ```
 
-停止 process 前，請先確認該 process 確實屬於本專案。
+停止 process 前，請先確認該 process 確實屬於本專案。請勿盲目終止所有 Node.js 或 Vite 程序——系統中可能有與本專案無關的 Node 服務正在運行。確認 process 的命令列路徑確實指向本專案 `frontend` 目錄後，再決定是否停止。
 
 ---
 
