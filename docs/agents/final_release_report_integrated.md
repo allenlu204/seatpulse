@@ -2,7 +2,8 @@
 
 **Task:** FINAL-RELEASE-GATE — Evidence Consolidation and Demo Documentation Refresh
 **Branch:** `release/seatpulse-demo-v1`
-**Full HEAD:** `d5f10dcd5f86431b2f9978de74393729a107adb9`
+**Full HEAD:** `ce0dc1111f360467409de8d19a137d121eb8fc2a` (latest — Model B closure)
+**Gate 2B HEAD:** `d5f10dcd5f86431b2f9978de74393729a107adb9`
 **Rollback branch:** `backup/release-pre-final-ui-20260804` → `1ddc4392796e38ded7148952dba878282606de73`
 
 ---
@@ -139,8 +140,8 @@ Query results:
   Active restaurants:              6
   E2E/TEST-prefixed restaurants:   0
   Slot rows (active restaurants): 288
-  Capacity violations (confirmed-only): 0
-  Duplicate-active violations (confirmed + waitlisted): 0
+  Model B capacity violations (pending_confirmation + confirmed > capacity): 0
+  Model B duplicate-active violations (pending_confirmation + confirmed + waitlisted, same slot + customer): 0
 
 Release API health: {"status": "ok"}  (port 8001, continuously running)
 ```
@@ -148,7 +149,7 @@ Release API health: {"status": "ok"}  (port 8001, continuously running)
 **Invariant definitions (permanent domain rules):**
 
 ```sql
--- Capacity invariant: only confirmed reservations count toward capacity
+-- Model B capacity invariant: pending_confirmation + confirmed <= capacity
 SELECT rs.id, rs.capacity, COUNT(r.id) AS occupied
 FROM restaurant_slots rs
 LEFT JOIN reservations r ON r.slot_id = rs.id
@@ -157,9 +158,9 @@ GROUP BY rs.id, rs.capacity
 HAVING COUNT(r.id) > rs.capacity;
 -- Must return: 0 rows
 
--- Duplicate-active invariant: no customer holds two active reservations for the same slot
+-- Model B duplicate-active invariant: no customer holds two active reservations for the same slot
 SELECT slot_id, customer_id FROM reservations
-WHERE status IN ('confirmed', 'waitlisted')
+WHERE status IN ('pending_confirmation', 'confirmed', 'waitlisted')
 GROUP BY slot_id, customer_id HAVING COUNT(*) > 1;
 -- Must return: 0 rows
 ```
@@ -167,7 +168,7 @@ GROUP BY slot_id, customer_id HAVING COUNT(*) > 1;
 **Important caveats:**
 - 288 is the current rolling-seed snapshot at time of Gate 2B closure, not a permanent fixed invariant.
 - The slot count is time-relative (rolling Day 0–6 window). Reseeding after time elapses may produce a different count.
-- Only confirmed reservations count toward capacity (`pending_confirmation` is excluded from the production capacity check per domain rule). The invariant query above uses `pending_confirmation + confirmed` as the occupied definition — this is the intentional pre-confirmation definition protecting against double-booking during the confirmation window.
+- Occupied capacity is defined as `pending_confirmation + confirmed` (Model B). A `pending_confirmation` row is a temporary seat hold — it occupies capacity immediately on creation and holds that seat until confirmed or expired. The invariant query counts both statuses.
 - A clean invariant snapshot does not alone prove concurrency correctness. Broader correctness evidence comes from transaction design (`SELECT ... FOR UPDATE`), the idempotency triple-check, isolated pytest concurrency tests, and DB invariants run after every test suite.
 
 ---
@@ -383,7 +384,8 @@ E2E_API_BASE_URL=http://localhost:8002 npx playwright test --workers=1
 | Item | Status |
 |------|--------|
 | Branch: `release/seatpulse-demo-v1` | Confirmed |
-| HEAD: `d5f10dcd5f86431b2f9978de74393729a107adb9` | Confirmed |
+| Gate 2B HEAD: `d5f10dcd5f86431b2f9978de74393729a107adb9` | Confirmed (historical) |
+| Model B closure HEAD: `ce0dc1111f360467409de8d19a137d121eb8fc2a` | Confirmed |
 | Rollback branch tagged: `backup/release-pre-final-ui-20260804` | Confirmed |
 | Gate 2A: 397 passed, 0 failed, 2 warnings | Confirmed |
 | Gate 2A: slot availability fields present | Confirmed |
@@ -412,4 +414,48 @@ C:\Users\User\OneDrive\桌面\seatpulse_gate2b_closure_evidence_20260804\
 
 ---
 
-*This report covers completed evidence only. Commands marked as reproduction steps have not been re-executed in this documentation session — they describe the exact procedure that was run in the Gate 2A and Gate 2B sessions. Future runs should produce the same results as the domain invariants and test suite are deterministic against a clean isolated DB.*
+## 13. Model B Concurrency Invariant Closure
+
+**Commit:** `ce0dc1111f360467409de8d19a137d121eb8fc2a`
+**Branch:** `release/seatpulse-demo-v1`
+**Message:** `test: align concurrency invariants with Model B holds`
+
+### Changes (test files only)
+
+Two concurrency test DB invariant queries corrected from Model A (confirmed-only) to Model B (pending_confirmation + confirmed):
+
+| File | Change |
+|------|--------|
+| `tests/test_reservation_concurrency.py` | Inline SQL: `AND r.status = 'confirmed'` → `AND r.status IN ('pending_confirmation', 'confirmed')`; column alias `confirmed_count` → `occupied_count` |
+| `tests/test_reservation_waitlist_concurrency.py` | `_check_oversold` helper: same correction; column alias updated |
+
+One regression proof added: `test_invariant_detects_pending_confirmation_oversell` in `tests/test_reservation_waitlist_concurrency.py`. This test inserts `capacity + 1` pending_confirmation rows directly and asserts the helper returns a non-empty violation list. The old confirmed-only filter would have returned `[]` for this scenario.
+
+No application code, migrations, frontend, Docker, or seed files were modified.
+
+### Full Suite Result
+
+```
+Isolated DB:    seatpulse_test_release_modelb_closure
+Isolated Redis: DB 5
+Command: docker compose exec api pytest tests/ -q (with DATABASE_URL and REDIS_URL overridden)
+Result:  398 passed, 0 failed, 2 warnings
+```
+
+Historical Gate 2A result (preserved, not relabelled): 397 passed, 0 failed, 2 warnings (isolated DB `seatpulse_test_release_gate2`, Redis DB 2).
+
+### Release DB Model B Invariant Results (post-closure, read-only)
+
+```
+Active restaurants:                     6
+E2E/TEST-prefixed active restaurants:   0
+Rolling-seed slot rows:               288
+Model B capacity violations:             0  (query: status IN ('pending_confirmation', 'confirmed'))
+Model B duplicate-active violations:     0  (query: status IN ('pending_confirmation', 'confirmed', 'waitlisted'), grouped by slot_id + customer_id)
+```
+
+Release database (`seatpulse`) was not seeded or mutated during the closure run.
+
+---
+
+*This report covers completed evidence only. Commands marked as reproduction steps have not been re-executed in this documentation session — they describe the exact procedure that was run in the Gate 2A, Gate 2B, and Model B closure sessions. Future runs should produce the same results as the domain invariants and test suite are deterministic against a clean isolated DB.*

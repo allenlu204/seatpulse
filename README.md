@@ -617,7 +617,12 @@ POST /reservations 與 database transaction 才是最終 authority
 | `waitlisted` | 否 | 是 | 正在候補，不佔座位 |
 | `cancelled` | 否 | 否 | 已取消，不可逆 |
 
-**注意：** `expired` 不是 persisted reservation status。它是一個衍生的 UI 生命週期描述：當 `pending_confirmation` 的 `expires_at` 已過時，Backend 會在讀取或 cron 掃描時將該 reservation 轉為 `cancelled`（`cancellation_reason = 'confirmation_expired'`）。資料庫不會儲存 `expired` 狀態。
+**注意：** `expired` 不是 persisted reservation status。它是一個衍生的 UI 生命週期描述：當 `pending_confirmation` 的 `expires_at` 已過時，Backend 會透過以下方式將該 reservation 轉為 `cancelled`（`cancellation_reason = 'confirmation_expired'`）：
+
+- **延遲清理（Request-driven）**：`GET /reservation-lookup/{token}` 或 `GET /me/reservations` 會觸發 lazy expire 判斷。
+- **手動清理**：執行 `docker compose exec api python scripts/expire_pending.py`。
+
+Docker Compose 本地環境不啟動自動排程器，沒有 cron 或 background worker。`render.yaml` 定義了每 5 分鐘執行一次的 cron job，但目前尚未部署。逾期但尚未清理的 `pending_confirmation` row 在清理前仍計入 occupied capacity。資料庫不會儲存 `expired` 狀態值。
 
 ---
 
@@ -709,17 +714,24 @@ pytest 用於證明：
 目前整合版本的 Backend evidence：
 
 ```
-397 passed, 0 failed, 2 warnings
+398 passed, 0 failed, 2 warnings
 ```
 
-完整 suite 使用獨立 PostgreSQL database 與獨立 Redis database 執行，不使用 release demo database。
+最新 Model B concurrency closure（`ce0dc1111f360467409de8d19a137d121eb8fc2a`）：
 
-Gate 2A 測試環境：
+```
+Database: seatpulse_test_release_modelb_closure
+Redis:    DB 5
+```
+
+歷史 Gate 2A 環境（`1ddc439`，397 passed）：
 
 ```
 Database: seatpulse_test_release_gate2
 Redis:    DB 2
 ```
+
+完整 suite 使用獨立 PostgreSQL database 與獨立 Redis database 執行，不使用 release demo database。
 
 ## Playwright
 
@@ -781,7 +793,7 @@ Playwright 也不能取代 Backend transaction 與 concurrency test。
 目前 release candidate 已驗證：
 
 ```
-Backend pytest:      397 passed, 0 failed, 2 warnings
+Backend pytest:      398 passed, 0 failed, 2 warnings
 Frontend Playwright: 67 passed, 0 failed, 3 expected skips
 Alembic:             single head f8a3b1c2d4e5
 Release API:         http://localhost:8001/health → {"status": "ok"}
@@ -794,8 +806,8 @@ Release database 的最終 snapshot：
 | Active canonical restaurants | 6 |
 | Active E2E-/TEST- restaurants | 0 |
 | Active restaurant slot rows | 288 |
-| Confirmed-capacity violations | 0 |
-| Duplicate-active violations | 0 |
+| Model B capacity violations（pending_confirmation + confirmed > capacity） | 0 |
+| Model B duplicate-active violations（pending_confirmation + confirmed + waitlisted） | 0 |
 
 `288` 是目前 rolling seed 的 snapshot，不是永久固定數量。零筆 DB invariant violation 只代表目前 release database snapshot 是乾淨的。更完整的 concurrency correctness 證據來自 transaction design 與 isolated pytest suite。
 
@@ -989,7 +1001,7 @@ SeatPulse 目前為 demo-ready release candidate。
 - My Reservations
 - Thanks
 - Desktop／Mobile responsive pages
-- Backend correctness verification（397 passed）
+- Backend correctness verification（398 passed）
 - Browser-flow verification（67 passed）
 - Release evidence consolidation
 

@@ -49,20 +49,27 @@ docker compose exec db psql -U seatpulse -d seatpulse \
 
 Note: `seed_demo.py` creates a rolling 7-day window from the run date. The slot count is 252 on first run (6 restaurants × 7 days × 6 ranges). Re-running seed after the window has partially elapsed may produce additional future slots — the snapshot is time-relative, not a permanent fixed value.
 
-### 1.3 Cron active
+### 1.3 Expiry cleanup demonstration
 
-`render.yaml` contains:
+**Docker Compose does not start an automatic scheduler.** There is no cron or background worker in the local Docker stack.
+
+Expiry cleanup is triggered two ways in a local demo:
+
+1. **Manual script** (batch cleanup):
+```bash
+docker compose exec api python scripts/expire_pending.py
+# Expected: {"scanned_slots": N, "expired_reservations": 0, "promoted_reservations": 0, "failures": 0}
+```
+
+2. **Request-driven** (lazy cleanup): any `GET /reservation-lookup/{token}` on a `pending_confirmation` row with `expires_at` in the past triggers expiry inline within that request.
+
+`render.yaml` defines a five-minute cron job for Render deployment:
 ```yaml
 - type: cron
   schedule: "*/5 * * * *"
   startCommand: python scripts/expire_pending.py
 ```
-
-Demonstrate locally:
-```bash
-docker compose exec api python scripts/expire_pending.py
-# Expected: {"scanned_slots": N, "expired_reservations": 0, "promoted_reservations": 0, "failures": 0}
-```
+This cron service is configured but not yet deployed. Do not present it as currently running infrastructure.
 
 ---
 

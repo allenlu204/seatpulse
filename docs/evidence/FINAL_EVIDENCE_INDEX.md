@@ -74,7 +74,7 @@ Environment: Docker Compose, PostgreSQL 16-alpine, Python 3.12.13
 ```
 
 ```
-Gate 2A — Integrated release verification (authoritative):
+Gate 2A — Integrated release verification (historical):
 Branch: release/seatpulse-demo-v1
 Commit: 1ddc4392796e38ded7148952dba878282606de73 (release assembly HEAD)
 Isolated DB: seatpulse_test_release_gate2
@@ -82,6 +82,21 @@ Isolated Redis: DB 2
 pytest tests/ -q
 Result: 397 passed, 0 failed, 2 warnings
 Environment: release API image project_seatpause_release-api, PostgreSQL 16-alpine, Python 3.12.13
+```
+
+```
+Model B Concurrency Invariant Closure (latest):
+Branch: release/seatpulse-demo-v1
+Commit: ce0dc1111f360467409de8d19a137d121eb8fc2a (test: align concurrency invariants with Model B holds)
+Isolated DB: seatpulse_test_release_modelb_closure
+Isolated Redis: DB 5
+pytest tests/ -q
+Result: 398 passed, 0 failed, 2 warnings
+Environment: Docker Compose, PostgreSQL 16-alpine, Python 3.12.13
+Changes: two concurrency invariant queries corrected (confirmed-only → pending_confirmation + confirmed);
+         one regression proof added (test_invariant_detects_pending_confirmation_oversell)
+Capacity query:        status IN ('pending_confirmation', 'confirmed')
+Duplicate-active query: status IN ('pending_confirmation', 'confirmed', 'waitlisted'), grouped by slot_id + customer_id
 ```
 
 BE-WAIT-03 baseline (before Demo tests):
@@ -285,7 +300,8 @@ All deployment evidence requires `FINAL-RELEASE-01` to be accepted first.
 | Category | Status |
 |----------|--------|
 | Backend pytest — FINAL-BE-DEMO-02 (386 passed) | Verified (ae50e84) |
-| Backend pytest — Gate 2A integrated release (397 passed, 0 failed) | Verified (release/seatpulse-demo-v1, isolated DB) |
+| Backend pytest — Gate 2A integrated release (397 passed, 0 failed) | Verified (historical — 1ddc439, isolated DB `seatpulse_test_release_gate2`) |
+| Backend pytest — Model B concurrency closure (398 passed, 0 failed) | Verified (latest — ce0dc11, isolated DB `seatpulse_test_release_modelb_closure`, Redis DB 5) |
 | DB invariants (all 0 rows) | Verified |
 | Release DB snapshot (6 active, 0 E2E/TEST, 288 slots, 0 violations) | Verified (Gate 2B closure) |
 | Migration cycle | Verified |

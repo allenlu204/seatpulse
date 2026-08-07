@@ -27,7 +27,7 @@ flowchart TB
 ```
 
 - PostgreSQL is the **sole arbiter** of seat availability — Redis is cache-only and never participates in capacity decisions.
-- Render Cron runs `scripts/expire_pending.py` every 5 minutes.
+- Render Cron configuration prepared: `*/5 * * * *`, `scripts/expire_pending.py` — production deployment pending; local demo uses manual or request-driven cleanup.
 - `preDeployCommand: alembic upgrade head` — migrations run automatically on every deploy.
 - Alembic migration head: `f8a3b1c2d4e5` (7-step linear chain, single head verified).
 
@@ -90,7 +90,7 @@ Invariant: occupied_count <= slot.capacity   (at every commit boundary)
 - Exactly one promotion per freed seat (within the cancel transaction).
 
 **Expiration:**
-- Render Cron scans every 5 minutes; also triggered by request-driven lazy expiry on any GET of a `pending_confirmation` row.
+- Local demo cleanup: run `docker compose exec api python scripts/expire_pending.py` manually, or trigger request-driven lazy expiry via `GET /reservation-lookup/{token}` on an expired pending row. Render Cron (`*/5 * * * *`) is configured but not yet deployed.
 - `expire_pending.py` output: `{"failures": 0}` — verified in INT-BE-DEMO-01 evidence.
 
 **Queue position:**
@@ -119,7 +119,8 @@ Invariant: occupied_count <= slot.capacity   (at every commit boundary)
 | BE-WAIT-03 baseline | 357 passed | Docker Compose + PostgreSQL 16 |
 | INT-BE-DEMO-01 (with Demo tests) | 373 passed | Docker Compose + PostgreSQL 16 |
 | FINAL-BE-DEMO-02 (release candidate) | **386 passed** | Docker Compose + PostgreSQL 16 |
-| Gate 2A — integrated release (authoritative) | **397 passed, 0 failed** | Isolated DB, release image |
+| Gate 2A — integrated release (historical) | **397 passed, 0 failed** | Isolated DB `seatpulse_test_release_gate2`, Redis DB 2 |
+| Model B concurrency closure (latest) | **398 passed, 0 failed** | Isolated DB `seatpulse_test_release_modelb_closure`, Redis DB 5 |
 
 **Key backend test files:**
 - `test_reservation_concurrency.py` — oversell prevention under parallel load
