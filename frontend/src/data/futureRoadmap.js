@@ -1,7 +1,8 @@
 /**
  * Data for the Future Vision page.
  *
- * All ROADMAP_ITEMS are proposed/not-started. None are implemented.
+ * Each ROADMAP_ITEM carries its own status (Complete / Planned / Proposed / Not started) —
+ * only status: 'Complete' items are implemented; all others are not.
  * FOUNDATION_ITEMS reflect what is genuinely complete in the current milestone.
  * JMeter wording: designed expected outcomes only — run outputs expected under
  *   jmeter/results/ after executing the load test. Not claiming JMeter has passed.
@@ -36,7 +37,7 @@ export const FOUNDATION_ITEMS = [
   {
     id: 'pytest',
     label: 'pytest integration suite',
-    detail: '30 passed, 1 warning — 6 test files covering concurrency, cancellation, idempotency, waitlist, waitlist concurrency, and reservation lookup token.',
+    detail: 'Automated integration coverage across concurrency, cancellation, idempotency, waitlist, waitlist concurrency, and reservation lookup token — run against a real PostgreSQL instance in Docker on every change.',
   },
   {
     id: 'jmeter',
@@ -49,6 +50,16 @@ export const FOUNDATION_ITEMS = [
     label: 'Live reservation flow',
     detail: 'Frontend connects to the live backend in VITE_API_MODE=live: GET /restaurants, GET /restaurants/{id}/slots, POST /reservations, GET /reservation-lookup/{token}, POST /reservation-lookup/{token}/cancel. public_lookup_token links Reservation to Confirmation.',
   },
+  {
+    id: 'slot-availability-read-model',
+    label: 'Slot availability read model',
+    detail: 'GET /restaurants/{id}/slots additionally returns confirmed_remaining, waitlist_remaining, and per-slot reservability flags as an advisory read-model. The Reservation page renders three slot states (open, full · waitlist open, full · waitlist full) from these fields, but the POST /reservations transaction — not this display — is what remains authoritative under concurrency.',
+  },
+  {
+    id: 'live-waitlist-flow',
+    label: 'Live waitlist flow',
+    detail: 'Guest and member waitlist joins, anonymous queue-position display, and promotion to Confirmation are wired to the live backend, with cancellation supported. Cross-customer queue detail, and email/SMS or other real-time notifications, are not included.',
+  },
 ]
 
 export const ROADMAP_ITEMS = [
@@ -59,7 +70,7 @@ export const ROADMAP_ITEMS = [
     title: 'Live reservation flow (Prompt 19A/19B)',
     scope: 'Connected Reservation and Confirmation pages to the live FastAPI backend. Create reservation, capture public_lookup_token, open Confirmation by token, cancel by token.',
     whyItMatters: 'Closes the loop between backend evidence and the product flow. A viewer can trigger real anti-oversell and FIFO promotion from the UI and see live reservation status.',
-    notYet: 'Live slot counts (confirmed_count, waitlisted_count) are not returned by the backend slot endpoint. Waitlist page remains a product-explanation flow, not live waitlist management. Evidence endpoints (DB invariant, test results) are not yet surfaced in the UI.',
+    notYet: 'Evidence endpoints (DB invariant, test results) are not yet surfaced in the UI.',
   },
   {
     id: 'evidence-dashboard',
@@ -138,7 +149,6 @@ export const AI_WORKFLOW_ITEMS = [
 ]
 
 export const NOT_IMPLEMENTED = [
-  'Live slot counts (confirmed_count / waitlisted_count not returned by slot endpoint)',
   'Live evidence endpoints (DB invariant query, pytest results surfaced in UI)',
   'Real notification worker or event system',
   'Admin backend or admin API endpoints',

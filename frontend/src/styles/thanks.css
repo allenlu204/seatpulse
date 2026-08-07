@@ -1,0 +1,19 @@
+/*
+ * SeatPulse Thanks — Round 3B visual polish.
+ *
+ * Layout / overflow-safety rules only — no new colors, only existing tokens
+ * from frontend/src/index.css.
+ *
+ * Scope: frontend/src/routes/Thanks.jsx.
+ */
+
+.th-restaurant-name,
+.th-dynamic-text {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.th-back-link:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}

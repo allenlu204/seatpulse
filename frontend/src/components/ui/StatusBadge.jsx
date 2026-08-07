@@ -1,4 +1,10 @@
 const STATUS_CONFIG = {
+  pending_confirmation: {
+    label:  'Pending',
+    bg:     '#EBF0FD',
+    text:   '#2D4DB0',
+    border: '#A8BBEE',
+  },
   confirmed: {
     label: 'Confirmed',
     bg:     'var(--badge-confirmed-bg)',

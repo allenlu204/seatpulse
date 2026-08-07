@@ -11,6 +11,7 @@ import Future           from './routes/Future'
 import Register         from './routes/Register'
 import Login            from './routes/Login'
 import MemberReservations from './routes/MemberReservations'
+import Thanks             from './routes/Thanks'
 
 export default function App() {
   return (
@@ -26,6 +27,7 @@ export default function App() {
             <Route path="/future"       element={<Future />} />
             <Route path="/register"     element={<Register />} />
             <Route path="/login"        element={<Login />} />
+            <Route path="/thanks"       element={<Thanks />} />
             <Route
               path="/account/reservations"
               element={

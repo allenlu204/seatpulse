@@ -5,6 +5,7 @@ import app.services.auth as auth_svc
 from app.api.deps import get_current_user
 from app.db import get_db
 from app.models.user import User
+from app.rate_limit.dependencies import login_rate_limit, register_rate_limit
 from app.schemas.user import TokenResponse, UserCreate, UserRead
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -16,7 +17,12 @@ _401_credentials = HTTPException(
 )
 
 
-@router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=UserRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(register_rate_limit)],
+)
 def register(body: UserCreate, db: Session = Depends(get_db)):
     try:
         user = auth_svc.register_user(db, body.email, body.password)
@@ -28,7 +34,11 @@ def register(body: UserCreate, db: Session = Depends(get_db)):
     return user
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post(
+    "/login",
+    response_model=TokenResponse,
+    dependencies=[Depends(login_rate_limit)],
+)
 def login(body: UserCreate, db: Session = Depends(get_db)):
     try:
         token, expires_in = auth_svc.login_user(db, body.email, body.password)

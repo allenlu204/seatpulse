@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import TIMESTAMP, Column, ForeignKey, Integer, String, text
+from sqlalchemy import TIMESTAMP, Boolean, Column, ForeignKey, Integer, String, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
@@ -12,6 +12,7 @@ class Restaurant(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name = Column(String(255), nullable=False)
+    is_active = Column(Boolean, nullable=False, server_default=text("true"))
     created_at = Column(TIMESTAMP(timezone=True), server_default=text("NOW()"), nullable=False)
     updated_at = Column(TIMESTAMP(timezone=True), server_default=text("NOW()"), nullable=False)
 
@@ -26,6 +27,7 @@ class RestaurantSlot(Base):
     starts_at = Column(TIMESTAMP(timezone=True), nullable=False)
     ends_at = Column(TIMESTAMP(timezone=True), nullable=False)
     capacity = Column(Integer, nullable=False)
+    waitlist_capacity = Column(Integer, nullable=False, server_default=text("4"))
     created_at = Column(TIMESTAMP(timezone=True), server_default=text("NOW()"), nullable=False)
     updated_at = Column(TIMESTAMP(timezone=True), server_default=text("NOW()"), nullable=False)
 

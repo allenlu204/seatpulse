@@ -2,13 +2,24 @@ import { useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 
-const CORE_NAV = [
+// Order matches the locked header spec:
+// Guest:  HOME, RESERVATION, WAITLIST, CONFIRMATION, ABOUT, FUTURE, REGISTER, LOGIN
+// Member: HOME, RESERVATION, WAITLIST, CONFIRMATION, MY RESERVATIONS, THANKS, ABOUT, FUTURE, LOGOUT
+const PRIMARY_NAV = [
   { to: '/',             label: 'Home',         end: true },
   { to: '/reservation',  label: 'Reservation',  end: false },
   { to: '/waitlist',     label: 'Waitlist',     end: false },
   { to: '/confirmation', label: 'Confirmation', end: false },
-  { to: '/about',        label: 'About',        end: false },
-  { to: '/future',       label: 'Future',       end: false },
+]
+
+const MEMBER_ONLY_NAV = [
+  { to: '/account/reservations', label: 'My Reservations', end: false },
+  { to: '/thanks',               label: 'Thanks',          end: false },
+]
+
+const TAIL_NAV = [
+  { to: '/about',  label: 'About',  end: false },
+  { to: '/future', label: 'Future', end: false },
 ]
 
 function navLinkStyle({ isActive }) {
@@ -39,6 +50,12 @@ export default function Header() {
   // Auth-link state: stable only when initialization is done and error is not retryable
   const authReady = !isInitializing && initError !== 'retryable'
 
+  const navItems = [
+    ...PRIMARY_NAV,
+    ...(isAuthenticated ? MEMBER_ONLY_NAV : []),
+    ...TAIL_NAV,
+  ]
+
   function handleLogout() {
     logout()
     navigate('/')
@@ -48,15 +65,10 @@ export default function Header() {
     if (!authReady) return null
 
     if (isAuthenticated) {
+      // "My Reservations" is already rendered via MEMBER_ONLY_NAV in navItems —
+      // only the email label and Logout action belong here.
       return (
         <>
-          <NavLink
-            to="/account/reservations"
-            style={navLinkStyle}
-            onClick={mobile ? () => setMenuOpen(false) : undefined}
-          >
-            My Reservations
-          </NavLink>
           <span
             style={{
               fontFamily: 'var(--font-ui)',
@@ -82,7 +94,7 @@ export default function Header() {
               padding: 0,
             }}
           >
-            Sign out
+            LOGOUT
           </button>
         </>
       )
@@ -102,7 +114,7 @@ export default function Header() {
           style={navLinkStyle}
           onClick={mobile ? () => setMenuOpen(false) : undefined}
         >
-          Sign in
+          LOGIN
         </NavLink>
       </>
     )
@@ -146,7 +158,7 @@ export default function Header() {
           className="sp-desktop-nav"
           style={{ gap: 'var(--space-6)', alignItems: 'center' }}
         >
-          {CORE_NAV.map(({ to, label, end }) => (
+          {navItems.map(({ to, label, end }) => (
             <NavLink key={to} to={to} end={end} style={navLinkStyle}>
               {label}
             </NavLink>
@@ -191,7 +203,7 @@ export default function Header() {
             boxSizing: 'border-box',
           }}
         >
-          {CORE_NAV.map(({ to, label, end }) => (
+          {navItems.map(({ to, label, end }) => (
             <NavLink
               key={to}
               to={to}

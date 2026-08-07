@@ -5,17 +5,29 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 import app.services.restaurant as svc
+from app.api.guards import require_admin_mutations
 from app.cache import keys as cache_keys
 from app.cache import service as cache_svc
 from app.config import settings
 from app.db import get_db
-from app.schemas.restaurant import RestaurantCreate, RestaurantRead, SlotCreate, SlotRead
+from app.schemas.restaurant import (
+    RestaurantCreate,
+    RestaurantRead,
+    SlotAvailabilityRead,
+    SlotCreate,
+    SlotRead,
+)
 
 router = APIRouter(prefix="/restaurants", tags=["restaurants"])
 logger = logging.getLogger(__name__)
 
 
-@router.post("", response_model=RestaurantRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=RestaurantRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin_mutations)],
+)
 def create_restaurant(body: RestaurantCreate, db: Session = Depends(get_db)):
     restaurant = svc.create_restaurant(db, body)
     if settings.cache_enabled:
@@ -76,6 +88,7 @@ def get_restaurant(restaurant_id: UUID, db: Session = Depends(get_db)):
     "/{restaurant_id}/slots",
     response_model=SlotRead,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin_mutations)],
 )
 def create_slot(restaurant_id: UUID, body: SlotCreate, db: Session = Depends(get_db)):
     if not svc.get_restaurant(db, restaurant_id):
@@ -83,8 +96,8 @@ def create_slot(restaurant_id: UUID, body: SlotCreate, db: Session = Depends(get
     return svc.create_slot(db, restaurant_id, body)
 
 
-@router.get("/{restaurant_id}/slots", response_model=list[SlotRead])
+@router.get("/{restaurant_id}/slots", response_model=list[SlotAvailabilityRead])
 def list_slots(restaurant_id: UUID, db: Session = Depends(get_db)):
     if not svc.get_restaurant(db, restaurant_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found")
-    return svc.get_slots_by_restaurant(db, restaurant_id)
+    return svc.get_slots_with_availability(db, restaurant_id)

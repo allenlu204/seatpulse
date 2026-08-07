@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="87 81 36 37" preserveAspectRatio="xMidYMid meet" role="presentation" aria-hidden="true">
+  <!-- outer frame bars -->
+  <path d="M87 82h35v1.5H87zM87 116h35v1.5H87zM87 82v35.5h1.5V82zM120.5 82v35.5h1.5V82z" fill="#F5A68D"/>
+  <!-- cross dividers -->
+  <path d="M87 99h35v1H87zM104 82v35.5h1V82z" fill="#F5A68D"/>
+  <!-- inscribed circle ring -->
+  <path fill-rule="evenodd" d="M91.5 99.75A13 13 0 1 0 117.5 99.75A13 13 0 1 0 91.5 99.75ZM93 99.75A11.5 11.5 0 1 0 116 99.75A11.5 11.5 0 1 0 93 99.75Z" fill="#F5A68D"/>
+</svg>

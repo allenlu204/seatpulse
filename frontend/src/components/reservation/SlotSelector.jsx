@@ -1,44 +1,34 @@
-import { Card, CapacityMeter, StatusBadge, SectionHeader } from '../ui'
+import { Card, CapacityMeter } from '../ui'
 
 /**
- * Inline token-based labels for states that don't have a matching StatusBadge status.
- * StatusBadge is only used for slot_full and waitlist_full.
- * live_unknown: backend does not expose confirmed_count — availability is
- * determined at reservation create time.
+ * Three-state slot rendering (API-SLOT-02). States are read directly from
+ * the backend-sourced (or mock-fixture) booleans canReserve / canJoinWaitlist
+ * / isWaitlistFull — never recomputed from raw counts here.
+ *
+ * State A — canReserve:        normal appearance, clickable, orange outline when selected.
+ * State B — canJoinWaitlist:   diagonal line, remains clickable, Chinese "full/waitlist" label.
+ * State C — isWaitlistFull:    entire cell white, disabled, "候補已滿", cannot be selected.
+ *
+ * Each state carries a text label — color (the diagonal line, the white
+ * background) is a supporting cue only, never the sole indicator.
  */
-const INLINE_LABEL = {
-  available: {
-    text: 'Seats available',
-    color: 'var(--color-success)',
-    bg: 'var(--color-success-bg)',
-    border: 'var(--badge-confirmed-border)',
-  },
-  full_waitlist_available: {
-    text: 'Full · Waitlist open',
-    color: 'var(--color-warning)',
-    bg: 'var(--color-warning-bg)',
-    border: 'var(--badge-waitlisted-border)',
-  },
-  live_unknown: {
-    text: 'Availability checked at booking',
-    color: 'var(--color-text-secondary)',
-    bg: 'var(--color-bg-muted)',
-    border: 'var(--color-border)',
-  },
-}
+
+const STATE_B_LABEL = '已滿・開放候補'
+const STATE_C_LABEL = '候補已滿'
+
+// Diagonal line, lower-left to upper-right, drawn with a CSS gradient —
+// no image asset, no animation library.
+const DIAGONAL_LINE_BACKGROUND =
+  'linear-gradient(to top right, transparent calc(50% - 1px), var(--color-border-strong) calc(50% - 1px), var(--color-border-strong) calc(50% + 1px), transparent calc(50% + 1px))'
 
 export default function SlotSelector({ slots, selectedSlotId, onSelect }) {
   if (!slots.length) return null
 
+  // Step 2's own heading ("Select a time slot") now lives in Reservation.jsx,
+  // covering the date picker, time dropdown, and this grid as one cohesive
+  // step — this component renders only the time-cell grid itself.
   return (
     <div>
-      <SectionHeader
-        eyebrow="Step 2 of 3"
-        title="Select a time slot"
-        description="Each slot shows its confirmed seat count. Select one with available seats, or choose a slot with waitlist availability to join the queue."
-        style={{ marginBottom: 'var(--space-10)' }}
-      />
-
       <div
         style={{
           display: 'grid',
@@ -47,27 +37,43 @@ export default function SlotSelector({ slots, selectedSlotId, onSelect }) {
         }}
       >
         {slots.map((slot) => {
-          const isSelected = slot.id === selectedSlotId
-          const inlineLabel = INLINE_LABEL[slot.displayState]
+          const isStateC = Boolean(slot.isWaitlistFull)
+          const isStateB = !isStateC && Boolean(slot.canJoinWaitlist)
+          // Defense in depth: a State-C slot can never render as selected,
+          // even if selectedSlotId is stale from before a data refresh.
+          const isSelected = !isStateC && slot.id === selectedSlotId
 
           return (
             <div
               key={slot.id}
               role="button"
-              tabIndex={0}
+              tabIndex={isStateC ? -1 : 0}
               aria-pressed={isSelected}
-              onClick={() => onSelect(slot.id)}
+              aria-disabled={isStateC}
+              aria-label={
+                isStateC
+                  ? `${slot.serviceLabel} ${slot.timeLabel}，${STATE_C_LABEL}`
+                  : undefined
+              }
+              onClick={() => { if (!isStateC) onSelect(slot.id) }}
               onKeyDown={(e) => {
+                if (isStateC) return
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault()
                   onSelect(slot.id)
                 }
               }}
-              style={{ cursor: 'pointer', borderRadius: 'var(--card-radius)' }}
+              style={{
+                cursor: isStateC ? 'not-allowed' : 'pointer',
+                borderRadius: 'var(--card-radius)',
+                pointerEvents: isStateC ? 'none' : 'auto',
+              }}
             >
               <Card
                 style={{
                   height: '100%',
+                  background: isStateC ? 'var(--color-surface)' : undefined,
+                  backgroundImage: isStateB ? DIAGONAL_LINE_BACKGROUND : undefined,
                   border: isSelected
                     ? '2px solid var(--color-primary)'
                     : '1px solid var(--color-border)',
@@ -76,7 +82,7 @@ export default function SlotSelector({ slots, selectedSlotId, onSelect }) {
               >
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', height: '100%' }}>
 
-                  {/* ── Time header + state badge ── */}
+                  {/* ── Time header + state label ── */}
                   <div
                     style={{
                       display: 'flex',
@@ -116,8 +122,7 @@ export default function SlotSelector({ slots, selectedSlotId, onSelect }) {
                       </p>
                     </div>
 
-                    {/* StatusBadge for slot_full / waitlist_full; inline label for others */}
-                    {inlineLabel ? (
+                    {(isStateB || isStateC) && (
                       <span
                         style={{
                           display: 'inline-flex',
@@ -125,9 +130,9 @@ export default function SlotSelector({ slots, selectedSlotId, onSelect }) {
                           height: '24px',
                           padding: '0 10px',
                           borderRadius: 'var(--radius-pill)',
-                          background: inlineLabel.bg,
-                          color: inlineLabel.color,
-                          border: `1px solid ${inlineLabel.border}`,
+                          background: isStateC ? 'var(--color-surface)' : 'var(--color-warning-bg)',
+                          color: isStateC ? 'var(--color-danger)' : 'var(--color-warning)',
+                          border: `1px solid ${isStateC ? 'var(--color-border-strong)' : 'var(--badge-waitlisted-border)'}`,
                           fontSize: 'var(--text-xs)',
                           fontWeight: 600,
                           fontFamily: 'var(--font-ui)',
@@ -135,71 +140,17 @@ export default function SlotSelector({ slots, selectedSlotId, onSelect }) {
                           flexShrink: 0,
                         }}
                       >
-                        {inlineLabel.text}
+                        {isStateC ? STATE_C_LABEL : STATE_B_LABEL}
                       </span>
-                    ) : (
-                      <StatusBadge
-                        status={
-                          slot.displayState === 'full_no_waitlist'
-                            ? 'slot_full'
-                            : 'waitlist_full'
-                        }
-                      />
                     )}
                   </div>
 
-                  {/* ── Capacity / availability info ── */}
-                  {slot.displayState === 'live_unknown' ? (
-                    <p
-                      style={{
-                        fontFamily: 'var(--font-ui)',
-                        fontSize: 'var(--text-xs)',
-                        color: 'var(--color-text-secondary)',
-                        margin: 0,
-                      }}
-                    >
-                      Capacity: {slot.capacity} seats
-                    </p>
-                  ) : (
-                    <>
-                      <CapacityMeter
-                        capacity={slot.capacity}
-                        confirmedCount={slot.confirmedCount}
-                        showRatio
-                      />
-
-                      <div
-                        style={{
-                          paddingTop: 'var(--space-3)',
-                          borderTop: '1px solid var(--color-border)',
-                        }}
-                      >
-                        {slot.waitlistCapacity > 0 ? (
-                          <p
-                            style={{
-                              fontFamily: 'var(--font-ui)',
-                              fontSize: 'var(--text-xs)',
-                              color: 'var(--color-text-secondary)',
-                              margin: 0,
-                            }}
-                          >
-                            Waitlist: {slot.waitlistedCount} / {slot.waitlistCapacity} entries
-                          </p>
-                        ) : (
-                          <p
-                            style={{
-                              fontFamily: 'var(--font-ui)',
-                              fontSize: 'var(--text-xs)',
-                              color: 'var(--color-text-secondary)',
-                              margin: 0,
-                            }}
-                          >
-                            No waitlist for this slot
-                          </p>
-                        )}
-                      </div>
-                    </>
-                  )}
+                  {/* ── Capacity info — real confirmed count in both mock and live mode ── */}
+                  <CapacityMeter
+                    capacity={slot.capacity}
+                    confirmedCount={slot.confirmedCount}
+                    showRatio
+                  />
 
                   {/* ── Selected indicator ── */}
                   {isSelected && (

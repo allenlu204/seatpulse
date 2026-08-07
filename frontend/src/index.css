@@ -247,6 +247,14 @@ select {
 .sp-btn--primary:hover:not(:disabled) { filter: brightness(0.91); }
 .sp-btn--ghost:hover:not(:disabled)   { background: var(--color-bg-muted) !important; }
 .sp-btn--danger:hover:not(:disabled)  { filter: brightness(0.91); }
+.sp-btn:focus-visible                 { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+/* Focus ring for keyboard-navigable selector cards */
+[role="button"]:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: var(--card-radius);
+}
 
 /* Input / Select */
 .sp-input,

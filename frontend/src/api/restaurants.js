@@ -15,11 +15,24 @@
  *   the product-facing list. They are never shown to users. backendName is kept internally
  *   so that if a restaurant passes the filter, the correct id is used for API calls.
  *
- * Live slot normalization:
- *   Backend SlotRead returns id, restaurant_id, starts_at, ends_at, capacity.
- *   confirmedCount and waitlistedCount are NOT returned by the backend.
- *   Live slots use displayState='live_unknown' — the create endpoint is the
- *   source of truth for whether a slot is available or full.
+ * Live slot normalization (API-SLOT-02):
+ *   Backend GET /restaurants/{id}/slots now additionally returns
+ *   confirmed_remaining, waitlist_remaining, can_reserve, can_join_waitlist,
+ *   is_waitlist_full (SlotAvailabilityRead) — a read-only, advisory snapshot
+ *   computed server-side from the same status-counting rule the reservation
+ *   create transaction uses. The frontend passes these booleans straight
+ *   through; it does not recompute or reinterpret them from raw counts.
+ *   These fields do not guarantee a later POST /reservations will succeed —
+ *   the create endpoint remains the sole authority; 409 handling in
+ *   Reservation.jsx is unchanged.
+ *   confirmedCount/displayState are derived one-to-one from the passed-through
+ *   booleans for backward compatibility with pre-existing consumers
+ *   (ReservationForm.jsx's waitlistDisabled check, its "Availability" summary
+ *   row) — not an independent recomputation of availability semantics.
+ *   waitlistedCount/waitlistCapacity are intentionally left null: the backend
+ *   read model does not expose the raw waitlist capacity/count (only
+ *   waitlist_remaining), and fabricating one would violate the "no fabricated
+ *   counts in live mode" rule.
  */
 
 import { mockRestaurants } from '../data/mockRestaurants'
@@ -95,16 +108,44 @@ function _normalizeRestaurant(r) {
 }
 
 function _normalizeSlot(s) {
+  // Pass-through only — canReserve/canJoinWaitlist/isWaitlistFull come
+  // directly from the backend's SlotAvailabilityRead fields. The frontend
+  // never derives these from confirmed_remaining/waitlist_remaining itself.
+  const canReserve      = Boolean(s.can_reserve)
+  const canJoinWaitlist = Boolean(s.can_join_waitlist)
+  const isWaitlistFull  = Boolean(s.is_waitlist_full)
+
+  // One-to-one mapping to the pre-existing displayState vocabulary so
+  // ReservationForm.jsx's existing waitlistDisabled check and "Availability"
+  // summary row keep working unchanged — not a re-derivation of availability,
+  // just a label chosen from the three booleans already computed by the backend.
+  const displayState = canReserve
+    ? 'available'
+    : canJoinWaitlist
+      ? 'full_waitlist_available'
+      : 'waitlist_full'
+
   return {
-    id:              String(s.id),
-    restaurantId:    String(s.restaurant_id),
-    timeLabel:       _formatTimeLabel(s.starts_at, s.ends_at),
-    serviceLabel:    _formatServiceLabel(s.starts_at),
-    capacity:        s.capacity,
-    confirmedCount:  null,  // not returned by backend; hide CapacityMeter in UI
-    waitlistedCount: null,  // not returned by backend
-    waitlistCapacity: 20,   // service-layer default
-    displayState:    'live_unknown',
+    id:                String(s.id),
+    restaurantId:      String(s.restaurant_id),
+    startsAt:          s.starts_at, // raw ISO timestamp — source of truth for date-grouping in the UI
+    timeLabel:         _formatTimeLabel(s.starts_at, s.ends_at),
+    serviceLabel:      _formatServiceLabel(s.starts_at),
+    capacity:          s.capacity,
+    confirmedRemaining: s.confirmed_remaining,
+    waitlistRemaining:  s.waitlist_remaining,
+    canReserve,
+    canJoinWaitlist,
+    isWaitlistFull,
+    // Derived only for backward compatibility with existing readers of the
+    // legacy field names (ReservationForm.jsx). confirmedCount is exact
+    // (capacity - confirmed_remaining, both backend-sourced); waitlistedCount
+    // and waitlistCapacity are left null rather than fabricated, since the
+    // backend read model does not expose the raw waitlist count/capacity.
+    confirmedCount:   s.capacity - s.confirmed_remaining,
+    waitlistedCount:  null,
+    waitlistCapacity: null,
+    displayState,
   }
 }
 

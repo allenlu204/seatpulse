@@ -19,10 +19,21 @@ class ReservationRead(BaseModel):
     idempotency_key: str | None
     public_lookup_token: str
     status: str
+    expires_at: datetime | None
+    confirmed_at: datetime | None
+    promoted_from_waitlist_at: datetime | None
+    cancellation_reason: str | None
     starts_at: datetime
     ends_at: datetime
     cancelled_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    queue_position: int | None = None
 
     model_config = {"from_attributes": True}
+
+
+class ReservationEnvelopeResponse(BaseModel):
+    """Single-reservation response envelope for guest/public endpoints."""
+    server_now: datetime
+    reservation: ReservationRead

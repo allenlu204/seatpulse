@@ -1,4 +1,4 @@
-import { Card, SectionHeader } from '../ui'
+import { Button, Card, SectionHeader } from '../ui'
 
 const TONE_BG = {
   sage: 'var(--venue-sage-gradient)',
@@ -6,7 +6,9 @@ const TONE_BG = {
   sky:  'var(--venue-sky-gradient)',
 }
 
-export default function RestaurantSelector({ restaurants, selectedId, onSelect }) {
+export default function RestaurantSelector({ restaurants, selectedId, onSelect, onReset, resettable = true }) {
+  const hasSelection = Boolean(selectedId)
+
   return (
     <div>
       <SectionHeader
@@ -22,29 +24,60 @@ export default function RestaurantSelector({ restaurants, selectedId, onSelect }
         </p>
       )}
 
+      {/*
+        Two layout modes, switched instantly on selection (CSS cannot transition
+        display:grid → display:flex itself). The smooth "move to center / hide
+        others" motion happens on each card's own opacity/transform/max-width,
+        which *are* transitionable — native CSS transition only, no animation
+        library.
+      */}
       <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))',
-          gap: 'var(--space-6)',
-        }}
+        style={
+          hasSelection
+            ? { display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 'var(--space-6)' }
+            : { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: 'var(--space-6)' }
+        }
       >
         {restaurants.map((r) => {
           const isSelected = r.id === selectedId
+          const isHidden = hasSelection && !isSelected
           return (
             <div
               key={r.id}
               role="button"
-              tabIndex={0}
+              tabIndex={isHidden ? -1 : 0}
               aria-pressed={isSelected}
-              onClick={() => onSelect(r.id)}
+              aria-hidden={isHidden}
+              onClick={() => { if (!isHidden) onSelect(r.id) }}
               onKeyDown={(e) => {
+                if (isHidden) return
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault()
                   onSelect(r.id)
                 }
               }}
-              style={{ cursor: 'pointer', borderRadius: 'var(--card-radius)' }}
+              style={{
+                cursor: isHidden ? 'default' : 'pointer',
+                borderRadius: 'var(--card-radius)',
+                ...(hasSelection
+                  ? {
+                      flex: isHidden ? '0 1 0px' : '0 1 320px',
+                      maxWidth: isHidden ? 0 : '360px',
+                      // maxHeight:0 on hidden cards matters as much as maxWidth:0 —
+                      // without it, a 0-width flex item still reports its normal
+                      // content height (the Card's fixed-height media block plus
+                      // text), which the flex row's default `align-items: stretch`
+                      // then uses to size the *entire* row, leaving a large blank
+                      // gap where the five invisible cards' full height still is.
+                      maxHeight: isHidden ? 0 : 'none',
+                      opacity: isHidden ? 0 : 1,
+                      transform: isHidden ? 'scale(0.85)' : 'scale(1)',
+                      overflow: 'hidden',
+                      pointerEvents: isHidden ? 'none' : 'auto',
+                      transition: 'opacity 0.25s ease, transform 0.25s ease, max-width 0.25s ease, max-height 0.25s ease',
+                    }
+                  : null),
+              }}
             >
               <Card
                 style={{
@@ -98,7 +131,7 @@ export default function RestaurantSelector({ restaurants, selectedId, onSelect }
                   <div
                     style={{
                       display: 'flex',
-                      alignItems: 'center',
+                      alignItems: 'flex-start',
                       justifyContent: 'space-between',
                       gap: 'var(--space-3)',
                     }}
@@ -110,6 +143,9 @@ export default function RestaurantSelector({ restaurants, selectedId, onSelect }
                         fontWeight: 700,
                         color: 'var(--color-text-primary)',
                         margin: 0,
+                        minWidth: 0,
+                        overflowWrap: 'break-word',
+                        wordBreak: 'break-word',
                       }}
                     >
                       {r.name}
@@ -145,6 +181,14 @@ export default function RestaurantSelector({ restaurants, selectedId, onSelect }
           )
         })}
       </div>
+
+      {hasSelection && resettable && (
+        <div style={{ display: 'flex', justifyContent: 'center', marginTop: 'var(--space-6)' }}>
+          <Button type="button" variant="ghost" size="sm" onClick={onReset}>
+            重新選擇餐廳
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

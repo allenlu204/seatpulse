@@ -27,7 +27,7 @@ def _create_reservation(client: TestClient, slot_id: str, customer_id: str | Non
         json={"slot_id": slot_id, "customer_id": customer_id},
     )
     assert resp.status_code == 201, resp.json()
-    return resp.json()
+    return resp.json()["reservation"]
 
 
 def _cancel(client: TestClient, reservation_id: str):
@@ -46,7 +46,7 @@ def test_cancel_not_found(client: TestClient):
 
 def test_cancel_confirmed_reservation(slot: RestaurantSlot, client: TestClient):
     reservation = _create_reservation(client, str(slot.id))
-    assert reservation["status"] == "confirmed"
+    assert reservation["status"] == "pending_confirmation"
 
     resp = _cancel(client, reservation["id"])
 
@@ -84,7 +84,7 @@ def test_cancel_frees_slot_capacity(slot: RestaurantSlot, client: TestClient, db
     slot_id = str(slot.id)
 
     first = _create_reservation(client, slot_id, first_customer)
-    assert first["status"] == "confirmed"
+    assert first["status"] == "pending_confirmation"
 
     # Slot is full — second customer cannot book.
     blocked = client.post(
@@ -104,15 +104,18 @@ def test_cancel_frees_slot_capacity(slot: RestaurantSlot, client: TestClient, db
         json={"slot_id": slot_id, "customer_id": second_customer},
     )
     assert second.status_code == 201
-    assert second.json()["status"] == "confirmed"
+    assert second.json()["reservation"]["status"] == "pending_confirmation"
 
-    # DB correctness: exactly 1 confirmed reservation for this slot.
+    # DB correctness: exactly 1 occupied reservation for this slot.
     # Cancelled first reservation must not be counted.
-    confirmed_count = (
+    occupied_count = (
         db.query(Reservation)
-        .filter(Reservation.slot_id == slot.id, Reservation.status == "confirmed")
+        .filter(
+            Reservation.slot_id == slot.id,
+            Reservation.status.in_(["pending_confirmation", "confirmed"]),
+        )
         .count()
     )
-    assert confirmed_count == 1, (
-        f"Expected 1 confirmed reservation for slot (capacity=1), got {confirmed_count}"
+    assert occupied_count == 1, (
+        f"Expected 1 occupied reservation for slot (capacity=1), got {occupied_count}"
     )

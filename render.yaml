@@ -1,0 +1,81 @@
+# SeatPulse -- Render Blueprint
+#
+# Resources managed by this Blueprint:
+#   - one Native Python web service (seatpulse-api)
+#   - one Cron job (seatpulse-expire-pending) -- every 5 minutes
+#
+# External services (provisioned and managed outside Render):
+#   - Neon PostgreSQL  -- supply DATABASE_URL via sync: false
+#   - Upstash Redis    -- supply REDIS_URL via sync: false
+#
+# IMPORTANT: preDeployCommand requires the Starter (or higher) web-service plan.
+# Free web services do not support pre-deploy commands.
+#
+# Secrets that must be set manually in the Render dashboard (never hardcode):
+#   DATABASE_URL      -- Neon connection string (postgresql://...?sslmode=require)
+#   REDIS_URL         -- Upstash TLS URL (rediss://...)
+#   JWT_SECRET_KEY    -- generate: python -c "import secrets; print(secrets.token_hex(32))"
+#   RATE_LIMIT_SECRET -- generate: python -c "import secrets; print(secrets.token_hex(32))"
+#   ALLOWED_ORIGINS   -- set after the frontend URL is known
+
+services:
+  - type: web
+    name: seatpulse-api
+    runtime: python
+    region: singapore
+    plan: starter
+    branch: deploy/render-interactive
+    autoDeployTrigger: off
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    # preDeployCommand runs automatically on Starter plan and above.
+    preDeployCommand: alembic upgrade head
+    envVars:
+      - key: DATABASE_URL
+        sync: false          # Neon connection string -- set in Render dashboard.
+      - key: REDIS_URL
+        sync: false          # Upstash TLS URL -- set in Render dashboard.
+      - key: JWT_SECRET_KEY
+        sync: false          # Must be set manually in the Render dashboard.
+      - key: RATE_LIMIT_SECRET
+        sync: false          # Must be set manually in the Render dashboard.
+      - key: ALLOWED_ORIGINS
+        sync: false          # Set after the frontend URL is confirmed.
+      - key: PUBLIC_DEMO_MODE
+        value: "true"
+      - key: ADMIN_MUTATIONS_ENABLED
+        value: "false"
+      - key: LEGACY_ID_CANCEL_ENABLED
+        value: "false"
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: TRUST_PROXY_HEADERS
+        value: "false"       # Enable only after Render staging verification.
+      - key: CACHE_ENABLED
+        value: "true"
+      - key: RESTAURANT_CACHE_TTL_SECONDS
+        value: "300"
+      - key: JWT_ALGORITHM
+        value: "HS256"
+      - key: JWT_ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "30"
+      - key: JWT_ISSUER
+        value: "seatpulse-api"
+      - key: JWT_AUDIENCE
+        value: "seatpulse-web"
+
+  - type: cron
+    name: seatpulse-expire-pending
+    runtime: python
+    region: singapore
+    plan: starter
+    branch: deploy/render-interactive
+    buildCommand: pip install -r requirements.txt
+    schedule: "*/5 * * * *"
+    startCommand: python scripts/expire_pending.py
+    envVars:
+      - key: DATABASE_URL
+        sync: false          # Neon connection string -- set in Render dashboard.
+      - key: JWT_SECRET_KEY
+        sync: false          # Required by app settings import -- set in Render dashboard.

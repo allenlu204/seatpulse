@@ -1,27 +1,29 @@
 /**
  * Static evidence data for the About / Evidence page.
  *
- * Numbers sourced exclusively from README.md and verified test runs.
- * Do not invent or update numbers without re-running the test suite.
+ * Correctness evidence is described qualitatively (which behavior each test
+ * file covers, against what environment) rather than as a hardcoded pass
+ * count. A specific number sourced from one branch's test run goes stale the
+ * moment coverage grows on another branch and is merged in — so this file
+ * intentionally does not carry one. See docs/agents/final_ui_impl_visual_round3b.md
+ * for the reproducibility check performed and why non-numeric wording was chosen.
  *
- * pytest: 30 passed, 1 warning — verified 2026-07-02
- *   19 original tests + 11 tests for reservation lookup token (Prompt 19A)
- * DB invariant: (0 rows) — verified 2026-07-02
+ * DB invariant: (0 rows) — a structural correctness result (the query
+ * returning zero violating rows), not a test count, and safe to state as-is.
  * JMeter: scenarios and expected outcomes documented in README; actual run results
  *   Run outputs are expected under jmeter/results/ after executing the load test.
  *   Presented here as designed scenarios with expected behavior only.
  */
 
 export const PYTEST_SUMMARY = {
-  passed: 30,
-  warnings: 1,
+  status: 'All automated tests passing',
   files: [
-    { name: 'test_reservation_concurrency.py',          passed: 1 },
-    { name: 'test_reservation_cancellation.py',         passed: 4 },
-    { name: 'test_reservation_idempotency.py',          passed: 3 },
-    { name: 'test_reservation_waitlist.py',             passed: 9 },
-    { name: 'test_reservation_waitlist_concurrency.py', passed: 2 },
-    { name: 'test_reservation_lookup_token.py',         passed: 11 },
+    { name: 'test_reservation_concurrency.py' },
+    { name: 'test_reservation_cancellation.py' },
+    { name: 'test_reservation_idempotency.py' },
+    { name: 'test_reservation_waitlist.py' },
+    { name: 'test_reservation_waitlist_concurrency.py' },
+    { name: 'test_reservation_lookup_token.py' },
   ],
 }
 
@@ -44,7 +46,7 @@ export const EVIDENCE_CARDS = [
     number: '01',
     title: 'SELECT … FOR UPDATE anti-oversell',
     file: 'tests/test_reservation_concurrency.py',
-    passed: 1,
+    status: 'verified',
     description:
       'Concurrent reservation requests are serialized at the slot level by SELECT … FOR UPDATE. The lock is acquired before reading the confirmed count — no two threads can increment past capacity simultaneously.',
     keyBehavior: '100 concurrent requests → only 1 confirmed insert',
@@ -54,7 +56,7 @@ export const EVIDENCE_CARDS = [
     number: '02',
     title: 'Reservation cancellation',
     file: 'tests/test_reservation_cancellation.py',
-    passed: 4,
+    status: 'verified',
     description:
       'Cancelling a confirmed reservation releases capacity. Cancelling a waitlisted reservation does not trigger promotion. Cancelled status is preserved — it never counts toward confirmed capacity.',
     keyBehavior: 'Cancel confirmed → capacity freed; cancel waitlisted → no promotion',
@@ -64,7 +66,7 @@ export const EVIDENCE_CARDS = [
     number: '03',
     title: 'Idempotency replay',
     file: 'tests/test_reservation_idempotency.py',
-    passed: 3,
+    status: 'verified',
     description:
       'Duplicate requests carrying the same idempotency key replay the existing record (HTTP 200) without inserting a second reservation. The pre-check runs before the lock to reduce contention.',
     keyBehavior: 'Duplicate request → HTTP 200, existing record returned unchanged',
@@ -74,7 +76,7 @@ export const EVIDENCE_CARDS = [
     number: '04',
     title: 'FIFO waitlist promotion',
     file: 'tests/test_reservation_waitlist.py',
-    passed: 9,
+    status: 'verified',
     description:
       'Full slots with allow_waitlist=true create waitlisted reservations. When a confirmed reservation is cancelled, the oldest waitlisted entry is promoted atomically within the same transaction.',
     keyBehavior: 'Cancel confirmed → ORDER BY created_at ASC, id ASC → promote oldest',
@@ -84,7 +86,7 @@ export const EVIDENCE_CARDS = [
     number: '05',
     title: 'Waitlist concurrency correctness',
     file: 'tests/test_reservation_waitlist_concurrency.py',
-    passed: 2,
+    status: 'verified',
     description:
       'Concurrent cancellation of confirmed and waitlisted reservations produces at most one promotion per released seat. No double-promotion under concurrent cancel race conditions.',
     keyBehavior: 'Concurrent cancel → at most one promotion per released confirmed seat',
@@ -94,7 +96,7 @@ export const EVIDENCE_CARDS = [
     number: '06',
     title: 'JMeter reservation load test',
     file: 'jmeter/reservation-load-test.jmx',
-    passed: null,
+    status: 'designed',
     jmeterNote: true,
     description:
       'JMeter provides supplementary load evidence — not correctness proof. Two designed scenarios: Scenario A (100 concurrent users, capacity=1, waitlist off) and Scenario B (100 concurrent users, capacity=1, waitlist on).',
@@ -154,7 +156,7 @@ export const DEMO_FLOW_PAGES = [
     route: '/waitlist',
     label: 'Waitlist',
     description:
-      'FIFO queue visualization — slot full panel, mock join form, queue position display, promotion rule explanation, and capacity semantics.',
+      'FIFO queue visualization — slot full panel, live guest/member waitlist join, anonymous queue-position display, promotion rule explanation, and capacity semantics.',
   },
   {
     id: 'confirmation',
@@ -175,7 +177,7 @@ export const DEMO_FLOW_PAGES = [
     route: '/future',
     label: 'Future',
     description:
-      'Roadmap of planned directions only. All items are explicitly labeled planned, proposed, or not started. No implemented features are described here.',
+      'Current capability and future roadmap, kept clearly separate: a foundation list of what is already built, plus roadmap items explicitly labeled planned, proposed, or not started.',
   },
 ]
 

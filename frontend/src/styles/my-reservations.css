@@ -1,0 +1,21 @@
+/*
+ * SeatPulse My Reservations — Round 3B visual polish.
+ *
+ * Layout / overflow-safety rules only — no new colors, only existing tokens
+ * from frontend/src/index.css.
+ *
+ * Scope: frontend/src/routes/MemberReservations.jsx.
+ */
+
+.mr-card__restaurant,
+.mr-dynamic-text {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.mr-card__actions a:focus-visible,
+.mr-card__actions button:focus-visible,
+.mr-history-toggle:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}

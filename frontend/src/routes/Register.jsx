@@ -4,7 +4,9 @@ import { API_MODE } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import Input from '../components/ui/Input'
 import Button from '../components/ui/Button'
+import Card from '../components/ui/Card'
 import SectionHeader from '../components/ui/SectionHeader'
+import '../styles/auth.css'
 
 export default function Register() {
   const { register } = useAuth()
@@ -44,11 +46,11 @@ export default function Register() {
   async function handleSubmit(e) {
     e.preventDefault()
     const next = {}
-    if (!email.trim())        next.email = 'Email is required.'
-    if (!password)            next.password = 'Password is required.'
-    if (!confirmPassword)     next.confirmPassword = 'Please confirm your password.'
+    if (!email.trim())        next.email = '請輸入電子郵件地址。'
+    if (!password)            next.password = '請輸入密碼。'
+    if (!confirmPassword)     next.confirmPassword = '請再次輸入密碼以確認。'
     else if (password && password !== confirmPassword)
-                              next.confirmPassword = 'Passwords do not match.'
+                              next.confirmPassword = '兩次輸入的密碼不一致。'
     if (Object.keys(next).length) { setErrors(next); return }
     setErrors({})
     setServerError(null)
@@ -56,11 +58,11 @@ export default function Register() {
     try {
       const { status } = await register(email.trim(), password)
       if (status === 201) { navigate('/login'); return }
-      if (status === 409)  { setServerError('An account with this email address already exists.'); return }
-      if (status === 422)  { setServerError('Please check your email address and try again.'); return }
-      setServerError('Something went wrong. Please try again.')
+      if (status === 409)  { setServerError('此電子郵件地址已被註冊過。'); return }
+      if (status === 422)  { setServerError('請確認電子郵件地址格式是否正確後再試一次。'); return }
+      setServerError('發生錯誤，請再試一次。')
     } catch {
-      setServerError('Connection error. Please check your connection and try again.')
+      setServerError('連線發生問題，請確認網路連線後再試一次。')
     } finally {
       setIsSubmitting(false)
     }
@@ -92,6 +94,7 @@ export default function Register() {
 
         {serverError && (
           <div
+            className="auth-error"
             style={{
               background: '#fef2f2',
               border: '1px solid #fca5a5',
@@ -107,56 +110,59 @@ export default function Register() {
           </div>
         )}
 
-        <form
-          onSubmit={handleSubmit}
-          noValidate
-          style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}
-        >
-          <Input
-            id="register-email"
-            name="email"
-            type="email"
-            label="Email address"
-            placeholder="you@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            error={errors.email}
-            autoComplete="email"
-          />
-          <Input
-            id="register-password"
-            name="password"
-            type="password"
-            label="Password"
-            placeholder="Choose a strong password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            error={errors.password}
-            autoComplete="new-password"
-          />
-          <Input
-            id="register-confirm"
-            name="confirmPassword"
-            type="password"
-            label="Confirm password"
-            placeholder="Repeat your password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            error={errors.confirmPassword}
-            autoComplete="new-password"
-          />
-          <Button
-            type="submit"
-            variant="primary"
-            size="lg"
-            disabled={isSubmitting}
-            style={{ width: '100%', opacity: isSubmitting ? 0.65 : 1 }}
+        <Card>
+          <form
+            onSubmit={handleSubmit}
+            noValidate
+            style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}
           >
-            {isSubmitting ? 'Creating account…' : 'Create account'}
-          </Button>
-        </form>
+            <Input
+              id="register-email"
+              name="email"
+              type="email"
+              label="Email address"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              error={errors.email}
+              autoComplete="email"
+            />
+            <Input
+              id="register-password"
+              name="password"
+              type="password"
+              label="Password"
+              placeholder="Choose a strong password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              error={errors.password}
+              autoComplete="new-password"
+            />
+            <Input
+              id="register-confirm"
+              name="confirmPassword"
+              type="password"
+              label="Confirm password"
+              placeholder="Repeat your password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              error={errors.confirmPassword}
+              autoComplete="new-password"
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              disabled={isSubmitting}
+              style={{ width: '100%', opacity: isSubmitting ? 0.65 : 1 }}
+            >
+              {isSubmitting ? '建立帳號中…' : '建立帳號'}
+            </Button>
+          </form>
+        </Card>
 
         <p
+          className="auth-guidance"
           style={{
             fontFamily: 'var(--font-ui)',
             fontSize: 'var(--text-sm)',
@@ -165,9 +171,9 @@ export default function Register() {
             marginTop: 'var(--space-6)',
           }}
         >
-          Already have an account?{' '}
+          已經有帳號了嗎？{' '}
           <Link to="/login" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
-            Sign in
+            前往登入
           </Link>
         </p>
       </div>

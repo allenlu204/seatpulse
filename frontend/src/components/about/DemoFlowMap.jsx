@@ -15,7 +15,7 @@ export default function DemoFlowMap() {
         <SectionHeader
           eyebrow="Demo console"
           title="Six pages, one correctness story."
-          description="Each page in the demo console corresponds to a distinct phase of the reservation and waitlist flow. The frontend uses mock data only until API integration is explicitly implemented."
+          description="Each page in the demo console corresponds to a distinct phase of the reservation and waitlist flow. Reservation, Waitlist, and Confirmation connect to the live backend; the remaining pages are presentational."
           style={{ marginBottom: 'var(--space-10)' }}
         />
 
@@ -140,8 +140,9 @@ export default function DemoFlowMap() {
             lineHeight: 1.5,
           }}
         >
-          All pages currently use mock data. The Future page describes planned directions only —
-          no roadmap item should be interpreted as implemented.
+          Reservation, Waitlist, and Confirmation connect to the live backend end-to-end; other
+          pages are presentational. The Future page describes planned directions only — no
+          roadmap item should be interpreted as implemented.
         </p>
       </div>
     </section>

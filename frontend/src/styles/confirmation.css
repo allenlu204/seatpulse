@@ -1,0 +1,83 @@
+/*
+ * SeatPulse Confirmation — Round 3B visual polish.
+ *
+ * Layout / overflow-safety / empty-state-card rules only — no new colors,
+ * only existing tokens from frontend/src/index.css (--confirmation-sage,
+ * --confirmation-sage-tint, --color-primary, etc.).
+ *
+ * Scope: frontend/src/routes/Confirmation.jsx and
+ * frontend/src/components/confirmation/*.
+ */
+
+/* Empty / not-found / error states: a designed card, not bare paragraphs
+   floating on the page background — reads as intentional, not an API error. */
+.cf-empty-card {
+  max-width: 480px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--confirmation-sage);
+  border-radius: var(--card-radius);
+  padding: var(--space-6);
+  margin: var(--space-6) 0;
+}
+
+.cf-empty-card__title {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  color: var(--color-text-primary);
+  margin: 0 0 var(--space-4);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.cf-empty-card__desc {
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  color: var(--color-text-secondary);
+  line-height: 1.65;
+  margin: 0 0 var(--space-6);
+  overflow-wrap: anywhere;
+}
+
+.cf-empty-card__actions {
+  display: flex;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.cf-empty-card__actions a {
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.cf-empty-card__actions a:focus-visible,
+.cf-back-link:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Countdown callout: visually prominent (bordered, tinted) without being
+   alarming — uses the page's own established sage tone, not a warning color. */
+.cf-countdown-box {
+  background: var(--confirmation-sage-tint);
+  border: 1px solid var(--confirmation-sage);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+/* Restaurant name and any dynamic server-sourced text must wrap, never
+   force horizontal scroll. */
+.cf-restaurant-name,
+.cf-dynamic-text {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.cf-back-link {
+  display: inline-block;
+}
