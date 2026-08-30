@@ -1,0 +1,5 @@
+.env
+.git
+.career-evidence-state.json
+docs/career-evidence/
+scripts/evidence_scan.py
